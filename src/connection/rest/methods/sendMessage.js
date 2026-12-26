@@ -6,6 +6,9 @@
  * @returns {Promise<object>} The sent message data
  */
 const DISCORD_EPOCH = 1420070400000n;
+const CHAT_INPUT_CONTEXT_PROPERTIES = Buffer.from(
+  JSON.stringify({ location: "chat_input" }),
+).toString("base64");
 let nonceIncrement = 0n;
 
 function generateNonce() {
@@ -92,12 +95,14 @@ async function sendMessage(rest, channelId, payload) {
 
     return await rest.request(`/channels/${channelId}/messages`, {
       method: "POST",
+      headers: { "X-Context-Properties": CHAT_INPUT_CONTEXT_PROPERTIES },
       body: formData,
     });
   }
 
   return await rest.request(`/channels/${channelId}/messages`, {
     method: "POST",
+    headers: { "X-Context-Properties": CHAT_INPUT_CONTEXT_PROPERTIES },
     body: JSON.stringify(messagePayload),
   });
 }

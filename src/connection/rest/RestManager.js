@@ -1,3 +1,4 @@
+const { randomUUID } = require("crypto");
 const sendMessage = require("./methods/sendMessage");
 const react = require("./methods/react");
 const clickButton = require("./methods/clickButton");
@@ -9,6 +10,13 @@ const createDM = require("./methods/createDM");
 const DiscordAPIError = require("../../classes/DiscordAPIError");
 const RouteQueueFullError = require("../../classes/RouteQueueFullError");
 const RestManagerDestroyedError = require("../../classes/RestManagerDestroyedError");
+const {
+  DEFAULT_LOCALE,
+  DEFAULT_TIMEZONE,
+  DEFAULT_USER_AGENT,
+  buildClientProperties,
+  encodeSuperProperties,
+} = require("../clientProperties");
 
 const MAX_ROUTE_QUEUE_LENGTH = 50;
 const MAX_ROUTE_BUCKETS = 5000;
@@ -96,6 +104,13 @@ class RestManager {
     this.destroyReason = null;
     this.abortController = new AbortController();
     this.onDebug = null;
+
+    // Default client fingerprint headers for REST requests
+    this.clientProperties = buildClientProperties({
+      client_app_state: "focused",
+      client_heartbeat_session_id: randomUUID(),
+    });
+    this.superProperties = encodeSuperProperties(this.clientProperties);
   }
 
   /**
@@ -311,7 +326,18 @@ class RestManager {
 
         try {
           const headers = {
+            "User-Agent": DEFAULT_USER_AGENT,
+            Accept: "*/*",
+            "Accept-Language": `${DEFAULT_LOCALE},en;q=0.9`,
+            Origin: "https://discord.com",
             Authorization: this.token,
+            "X-Super-Properties": this.superProperties,
+            "X-Discord-Locale": DEFAULT_LOCALE,
+            "X-Discord-Timezone": DEFAULT_TIMEZONE,
+            "X-Debug-Options": "bugReporterEnabled",
+            "Sec-Fetch-Dest": "empty",
+            "Sec-Fetch-Mode": "cors",
+            "Sec-Fetch-Site": "same-origin",
             ...options.headers,
           };
 

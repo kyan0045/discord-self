@@ -811,7 +811,10 @@ test("Client destroy and disconnect settle pending login and clean up re-logins"
   wsClient.token = "token";
   await wsClient.connect();
   assert.equal(createdSockets.length, 1);
-  assert.deepEqual(createdSockets[0].options, { headers: { "X-Test": "1" } });
+  assert.equal(createdSockets[0].options.headers["X-Test"], "1");
+  assert.equal(createdSockets[0].options.headers.Origin, "https://discord.com");
+  assert.ok(createdSockets[0].options.headers["User-Agent"]);
+  assert.ok(createdSockets[0].options.headers["Accept-Language"]);
 
   await wsClient.connect();
   assert.equal(createdSockets[0].closedWith, 1000);

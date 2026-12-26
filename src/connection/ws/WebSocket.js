@@ -1,9 +1,24 @@
 const WebSocket = require("ws");
+const { randomUUID } = require("crypto");
 const { EventEmitter } = require("events");
 const Message = require("../../classes/Message");
 const Guild = require("../../classes/Guild");
 const Channel = require("../../classes/Channel");
 const ClientUser = require("../../classes/ClientUser");
+
+const DEFAULT_BROWSER_VERSION = "162.0";
+const DEFAULT_CLIENT_BUILD_NUMBER = 700817;
+const DEFAULT_CAPABILITIES = 1767421;
+const DEFAULT_LOCALE = "en-US";
+
+const PLATFORM_DEFAULTS = {
+  win32: { os: "Windows", uaPlatform: "Windows NT 10.0; Win64; x64" },
+  darwin: { os: "Mac OS X", uaPlatform: "Macintosh; Intel Mac OS X 10.15" },
+  linux: { os: "Linux", uaPlatform: "X11; Linux x86_64" },
+};
+const DEFAULT_PLATFORM =
+  PLATFORM_DEFAULTS[process.platform] || PLATFORM_DEFAULTS.linux;
+const DEFAULT_USER_AGENT = `Mozilla/5.0 (${DEFAULT_PLATFORM.uaPlatform}; rv:${DEFAULT_BROWSER_VERSION}) Gecko/20100101 Firefox/${DEFAULT_BROWSER_VERSION}`;
 class DiscordWebSocket extends EventEmitter {
   constructor(client, token, options = {}) {
     super();
@@ -46,15 +61,20 @@ class DiscordWebSocket extends EventEmitter {
     const gatewayUrl = this.resumeGatewayUrl
       ? `${this.resumeGatewayUrl.replace(/\/$/, "")}/?v=${this.gatewayVersion}&encoding=json`
       : this.gatewayUrl;
-    const wsOptions =
-      this.options?.ws &&
-      typeof this.options.ws === "object" &&
-      Object.keys(this.options.ws).length > 0
+    const userWsOptions =
+      this.options?.ws && typeof this.options.ws === "object"
         ? this.options.ws
-        : undefined;
-    const ws = wsOptions
-      ? new WebSocket(gatewayUrl, wsOptions)
-      : new WebSocket(gatewayUrl);
+        : {};
+    const wsOptions = {
+      ...userWsOptions,
+      headers: {
+        Origin: "https://discord.com",
+        "User-Agent": DEFAULT_USER_AGENT,
+        "Accept-Language": `${DEFAULT_LOCALE},en;q=0.9`,
+        ...userWsOptions.headers,
+      },
+    };
+    const ws = new WebSocket(gatewayUrl, wsOptions);
     this.ws = ws;
 
     ws.on("open", () => {
@@ -109,7 +129,7 @@ class DiscordWebSocket extends EventEmitter {
     }
     this.client.emit("disconnected", code, reason);
 
-    const terminalCodes = [4004, 4010, 4011, 4012, 4013, 4014];
+    const terminalCodes = [4003, 4004, 4010, 4011, 4012, 4013, 4014];
 
     if (terminalCodes.includes(code)) {
       this.shouldReconnect = false;
@@ -119,7 +139,7 @@ class DiscordWebSocket extends EventEmitter {
       }
       this.resetSession();
 
-      if (code === 4004) {
+      if (code === 4004 || code === 4003) {
         try {
           ws.terminate();
         } catch {
@@ -128,14 +148,14 @@ class DiscordWebSocket extends EventEmitter {
       }
 
       const message =
-        code === 4004
+        code === 4004 || code === 4003
           ? `Authentication failed (close code ${code}). Please check your token and try again.`
           : `Terminal gateway close code ${code}. Connection will not be restarted. (Reason: ${reason || "no reason"})`;
       this.emitFatalError(message, code);
       return;
     }
 
-    if ([4003, 4005, 4007, 4009].includes(code)) {
+    if ([4005, 4007, 4009].includes(code)) {
       this.resetSession();
     }
 
@@ -266,22 +286,45 @@ class DiscordWebSocket extends EventEmitter {
   }
 
   sendIdentify() {
+    const customProperties =
+      this.options?.properties && typeof this.options.properties === "object"
+        ? this.options.properties
+        : {};
     const payload = {
       op: 2,
       d: {
         token: this.token,
+        capabilities: this.options?.capabilities ?? DEFAULT_CAPABILITIES,
         properties: {
-          $os: process.platform,
-          $browser: "Discord Client",
-          $device: "Discord Client",
-          system_locale: "en-US",
+          os: DEFAULT_PLATFORM.os,
+          browser: "Firefox",
+          device: "",
+          device_model_name: "",
+          system_locale: DEFAULT_LOCALE,
+          has_client_mods: false,
+          browser_user_agent: DEFAULT_USER_AGENT,
+          browser_version: DEFAULT_BROWSER_VERSION,
+          os_version: "",
+          referrer: "",
+          referring_domain: "",
+          referrer_current: "",
+          referring_domain_current: "",
+          release_channel: "stable",
+          client_build_number: DEFAULT_CLIENT_BUILD_NUMBER,
+          client_event_source: null,
+          client_launch_id: randomUUID(),
+          launch_signature: randomUUID(),
+          client_app_state: "unfocused",
+          is_fast_connect: false,
+          gateway_connect_reasons: "AppSkeleton",
+          ...customProperties,
         },
-        compress: false,
         presence: this.client.options.presence,
-        capabilities: 0,
+        compress: false,
         client_state: {
           guild_versions: {},
         },
+        qos_token: this.options?.qosToken ?? "CgA=",
       },
     };
     this.send(payload);
@@ -599,27 +642,6 @@ class DiscordWebSocket extends EventEmitter {
         const GuildMember = require("../../classes/GuildMember");
         const member = new GuildMember(this.client, clientMember, guild);
         guild._members.set(clientUserId, member);
-      }
-    }
-
-    // If no member data in GUILD_CREATE, fetch it from API
-    if (
-      clientUserId &&
-      !guild._members.has(clientUserId) &&
-      typeof this.client.rest?.fetchGuildMember === "function"
-    ) {
-      try {
-        const memberData = await this.client.rest.fetchGuildMember(guild.id);
-        if (memberData) {
-          const GuildMember = require("../../classes/GuildMember");
-          const member = new GuildMember(this.client, memberData, guild);
-          guild._members.set(clientUserId, member);
-        }
-      } catch (err) {
-        this.client.emit(
-          "debug",
-          `Failed to fetch member for guild ${guild.id}: ${err && err.message ? err.message : String(err)}`,
-        );
       }
     }
 

@@ -1,4 +1,3 @@
-const { randomUUID } = require("crypto");
 const { fetch: wreqFetch } = require("wreq-js");
 const sendMessage = require("./methods/sendMessage");
 const react = require("./methods/react");
@@ -15,6 +14,9 @@ const {
   DEFAULT_LOCALE,
   DEFAULT_TIMEZONE,
   DEFAULT_USER_AGENT,
+  DEFAULT_SEC_CH_UA,
+  DEFAULT_SEC_CH_UA_MOBILE,
+  DEFAULT_SEC_CH_UA_PLATFORM,
   DEFAULT_WREQ_BROWSER,
   DEFAULT_WREQ_OS,
   buildClientProperties,
@@ -112,20 +114,25 @@ class RestManager {
     // Default client fingerprint headers for REST requests
     this.clientProperties = buildClientProperties({
       client_app_state: "focused",
-      client_heartbeat_session_id: randomUUID(),
     });
     this.superProperties = encodeSuperProperties(this.clientProperties);
 
     // Refresh build number in the background and update REST headers if newer
     fetchClientBuildNumber()
-      .then((buildNumber) => {
-        if (this.destroyed) return;
-        if (buildNumber !== this.clientProperties.client_build_number) {
-          this.clientProperties.client_build_number = buildNumber;
-          this.superProperties = encodeSuperProperties(this.clientProperties);
-        }
-      })
+      .then((buildNumber) => this.setBuildNumber(buildNumber))
       .catch(() => {});
+  }
+
+  /**
+   * Update the client build number and re-encode X-Super-Properties.
+   * @param {number} buildNumber - Discord client build number
+   */
+  setBuildNumber(buildNumber) {
+    if (this.destroyed || typeof buildNumber !== "number") return;
+    if (buildNumber !== this.clientProperties.client_build_number) {
+      this.clientProperties.client_build_number = buildNumber;
+      this.superProperties = encodeSuperProperties(this.clientProperties);
+    }
   }
 
   /**
@@ -342,6 +349,9 @@ class RestManager {
         try {
           const headers = {
             "User-Agent": DEFAULT_USER_AGENT,
+            "Sec-CH-UA": DEFAULT_SEC_CH_UA,
+            "Sec-CH-UA-Mobile": DEFAULT_SEC_CH_UA_MOBILE,
+            "Sec-CH-UA-Platform": DEFAULT_SEC_CH_UA_PLATFORM,
             Accept: "*/*",
             "Accept-Language": `${DEFAULT_LOCALE},en;q=0.9`,
             Origin: "https://discord.com",

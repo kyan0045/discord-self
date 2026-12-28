@@ -1,6 +1,7 @@
 const { EventEmitter } = require("events");
 const DiscordWebSocket = require("../connection/ws/WebSocket");
 const RestManager = require("../connection/rest/RestManager");
+const { fetchClientBuildNumber } = require("../connection/clientProperties");
 const Guild = require("./Guild");
 const Channel = require("./Channel");
 const Message = require("./Message");
@@ -136,6 +137,21 @@ class Client extends EventEmitter {
 
     if (this.ws) {
       this.ws.disconnect();
+    }
+
+    let buildNumber = null;
+    try {
+      buildNumber = await fetchClientBuildNumber({ timeoutMs: 3000 });
+    } catch {
+      // Fall back to default build number
+    }
+
+    if (!this.token || this.rest?.destroyed) {
+      return;
+    }
+
+    if (buildNumber && typeof this.rest?.setBuildNumber === "function") {
+      this.rest.setBuildNumber(buildNumber);
     }
 
     this.ws = new DiscordWebSocket(this, this.token, this.options);

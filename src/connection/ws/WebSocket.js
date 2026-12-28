@@ -11,6 +11,7 @@ const {
   DEFAULT_WREQ_BROWSER,
   DEFAULT_WREQ_OS,
   buildClientProperties,
+  getClientBuildNumber,
 } = require("../clientProperties");
 class DiscordWebSocket extends EventEmitter {
   constructor(client, token, options = {}) {
@@ -286,22 +287,29 @@ class DiscordWebSocket extends EventEmitter {
       this.options?.properties && typeof this.options.properties === "object"
         ? this.options.properties
         : {};
+    const baseProperties =
+      this.client?.rest?.clientProperties &&
+      typeof this.client.rest.clientProperties === "object"
+        ? this.client.rest.clientProperties
+        : buildClientProperties();
     const payload = {
       op: 2,
       d: {
         token: this.token,
         capabilities: this.options?.capabilities ?? DEFAULT_CAPABILITIES,
-        properties: buildClientProperties({
+        properties: {
+          ...baseProperties,
+          client_build_number: getClientBuildNumber(),
           is_fast_connect: false,
           gateway_connect_reasons: "AppSkeleton",
           ...customProperties,
-        }),
+        },
         presence: this.client.options.presence,
         compress: false,
         client_state: {
           guild_versions: {},
         },
-        qos_token: this.options?.qosToken ?? "CgA=",
+        ...(this.options?.qosToken ? { qos_token: this.options.qosToken } : {}),
       },
     };
     this.send(payload);

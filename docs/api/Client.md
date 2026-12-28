@@ -21,8 +21,11 @@ Creates a new Discord client instance.
 - `ws` (object, optional) - WebSocket options
 - `browser` (string, optional) - Browser identity preset for TLS fingerprint,
   headers, and `X-Super-Properties`. Defaults to `"chrome"`. Supported values:
-  `"chrome"`, `"brave"`, `"edge"`, `"firefox"`, `"discord_desktop"` (aliases:
-  `"desktop"`, `"discord-desktop"`). Throws `RangeError` for unsupported values.
+  `"chrome"`, `"brave"`, `"edge"`, `"firefox"`, `"opera"` (aliases: `"opera gx"`,
+  `"opera-gx"`, `"operagx"`), `"safari"`, `"discord_desktop"` (aliases:
+  `"desktop"`, `"discord-desktop"`), and `"discord_android"` (aliases:
+  `"android"`, `"discord-android"`, `"discord android"`, `"aliucord"`). Throws
+  `RangeError` for unsupported values.
 - `restClass` (class, optional) - REST manager class to instantiate on login.
   Defaults to `RestManager`. Pass a subclass to add transport policy such as a
   send queue.

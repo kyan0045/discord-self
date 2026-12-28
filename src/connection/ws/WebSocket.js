@@ -61,7 +61,7 @@ class DiscordWebSocket extends EventEmitter {
         : {};
     const wsOptions = {
       browser: this.browserProfile.wreqBrowser,
-      os: DEFAULT_WREQ_OS,
+      os: this.browserProfile.wreqOs ?? DEFAULT_WREQ_OS,
       ...userWsOptions,
       headers: {
         Origin: "https://discord.com",

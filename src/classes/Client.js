@@ -24,7 +24,7 @@ class Client extends EventEmitter {
    * @param {number} [options.maxReconnectAttempts=5] - Maximum gateway
    * reconnect attempts. Use Infinity to keep retrying with capped backoff.
    * @param {object} [options.ws] - WebSocket connection options
-   * @param {"chrome"|"brave"|"edge"|"firefox"|"discord_desktop"} [options.browser="chrome"] - Browser preset
+   * @param {"chrome"|"brave"|"edge"|"firefox"|"opera"|"safari"|"discord_desktop"|"discord_android"} [options.browser="chrome"] - Browser preset
    * for TLS fingerprint, headers, and client properties
    * @param {typeof RestManager} [options.restClass=RestManager] - REST manager
    * class to instantiate. Subclasses can add a send queue or other transport

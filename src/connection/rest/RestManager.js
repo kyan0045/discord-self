@@ -149,7 +149,7 @@ class RestManager {
 
     const run = createSession({
       browser: this.browserProfile.wreqBrowser,
-      os: DEFAULT_WREQ_OS,
+      os: this.browserProfile.wreqOs ?? DEFAULT_WREQ_OS,
     })
       .then((session) => {
         if (this.destroyed) {
@@ -466,7 +466,7 @@ class RestManager {
               })
             : await wreqFetch(url, {
                 browser: this.browserProfile.wreqBrowser,
-                os: DEFAULT_WREQ_OS,
+                os: this.browserProfile.wreqOs ?? DEFAULT_WREQ_OS,
                 ...options,
                 headers,
                 signal,

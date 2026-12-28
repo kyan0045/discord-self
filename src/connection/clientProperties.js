@@ -112,12 +112,61 @@ const BROWSER_PRESETS = {
       os_arch: process.arch,
     },
   },
+  discord_android: {
+    name: "discord_android",
+    browser: "Discord Android",
+    browserVersion: "",
+    os: "Android",
+    osVersion: "14",
+    wreqOs: "android",
+    wreqBrowser: "okhttp_4.12",
+    userAgent: "Discord-Android/260013;RNA",
+    extraHeaders: {},
+    extraProperties: {
+      device: "Pixel 8",
+      os_sdk_version: "34",
+      client_version: "260.13 - Stable",
+    },
+  },
+  opera: {
+    name: "opera",
+    browser: "Opera",
+    browserVersion: "131.0.0.0",
+    wreqBrowser: "opera_131",
+    userAgent: `Mozilla/5.0 (${DEFAULT_PLATFORM.uaPlatform}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36 OPR/131.0.0.0`,
+    extraHeaders: {
+      "Sec-CH-UA": '"Opera";v="131", "Not.A/Brand";v="8", "Chromium";v="147"',
+      "Sec-CH-UA-Mobile": DEFAULT_SEC_CH_UA_MOBILE,
+      "Sec-CH-UA-Platform": DEFAULT_SEC_CH_UA_PLATFORM,
+    },
+    extraProperties: {},
+  },
+  safari: {
+    name: "safari",
+    browser: "Safari",
+    browserVersion: "26.4",
+    os: "Mac OS X",
+    osVersion: "10.15.7",
+    wreqOs: "macos",
+    wreqBrowser: "safari_26.4",
+    userAgent:
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.4 Safari/605.1.15",
+    extraHeaders: {},
+    extraProperties: {},
+  },
 };
 
 const PRESET_ALIASES = {
   desktop: "discord_desktop",
   "discord-desktop": "discord_desktop",
   "discord client": "discord_desktop",
+  android: "discord_android",
+  "discord-android": "discord_android",
+  "discord android": "discord_android",
+  aliucord: "discord_android",
+  "opera gx": "opera",
+  "opera-gx": "opera",
+  operagx: "opera",
 };
 
 function resolveBrowserPreset(preset = "chrome") {
@@ -132,7 +181,7 @@ function resolveBrowserPreset(preset = "chrome") {
     }
   }
   throw new RangeError(
-    `Unsupported browser preset "${preset}". Expected "chrome", "brave", "edge", "firefox", or "discord_desktop".`,
+    `Unsupported browser preset "${preset}". Expected "chrome", "brave", "edge", "firefox", "opera", "safari", "discord_desktop", or "discord_android".`,
   );
 }
 
@@ -209,7 +258,7 @@ async function fetchClientBuildNumber({
 function buildClientProperties(overrides = {}, preset = "chrome") {
   const profile = resolveBrowserPreset(preset);
   return {
-    os: DEFAULT_PLATFORM.os,
+    os: profile.os ?? DEFAULT_PLATFORM.os,
     browser: profile.browser,
     device: "",
     device_model_name: "",
@@ -217,7 +266,7 @@ function buildClientProperties(overrides = {}, preset = "chrome") {
     has_client_mods: false,
     browser_user_agent: profile.userAgent,
     browser_version: profile.browserVersion,
-    os_version: DEFAULT_PLATFORM.osVersion,
+    os_version: profile.osVersion ?? DEFAULT_PLATFORM.osVersion,
     referrer: "",
     referring_domain: "",
     referrer_current: "",

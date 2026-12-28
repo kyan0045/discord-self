@@ -1308,7 +1308,7 @@ test("Client browser preset switches Chrome/Firefox identity and detects locale"
   assert.equal(typeof DEFAULT_LOCALE, "string");
   assert.ok(DEFAULT_LOCALE.length > 0);
 
-  assert.throws(() => new Client({ browser: "safari" }), RangeError);
+  assert.throws(() => new Client({ browser: "invalid-browser" }), RangeError);
 
   const fetchCalls = [];
   const origFetch = global.fetch;
@@ -1392,4 +1392,44 @@ test("Client browser preset switches Chrome/Firefox identity and detects locale"
   await desktopClient.rest.request("/users/@me");
   assert.equal(fetchCalls.at(-1).options.headers["Sec-CH-UA"], undefined);
   desktopClient.destroy();
+
+  const androidClient = new Client({ browser: "Discord Android" });
+  assert.equal(androidClient.options.browser, "discord_android");
+  androidClient.connect = async () => {};
+  const androidLogin = androidClient.login("token-android");
+  androidClient.emit("ready", {});
+  await androidLogin;
+  assert.equal(androidClient.rest.clientProperties.browser, "Discord Android");
+  assert.equal(androidClient.rest.clientProperties.os, "Android");
+  await androidClient.rest.request("/users/@me");
+  assert.equal(fetchCalls.at(-1).options.browser, "okhttp_4.12");
+  assert.equal(fetchCalls.at(-1).options.os, "android");
+  assert.equal(fetchCalls.at(-1).options.headers["Sec-CH-UA"], undefined);
+  androidClient.destroy();
+
+  const operaClient = new Client({ browser: "opera gx" });
+  assert.equal(operaClient.options.browser, "opera");
+  operaClient.connect = async () => {};
+  const operaLogin = operaClient.login("token-opera");
+  operaClient.emit("ready", {});
+  await operaLogin;
+  assert.equal(operaClient.rest.clientProperties.browser, "Opera");
+  await operaClient.rest.request("/users/@me");
+  assert.equal(fetchCalls.at(-1).options.browser, "opera_131");
+  assert.match(fetchCalls.at(-1).options.headers["Sec-CH-UA"], /"Opera"/);
+  operaClient.destroy();
+
+  const safariClient = new Client({ browser: "safari" });
+  assert.equal(safariClient.options.browser, "safari");
+  safariClient.connect = async () => {};
+  const safariLogin = safariClient.login("token-safari");
+  safariClient.emit("ready", {});
+  await safariLogin;
+  assert.equal(safariClient.rest.clientProperties.browser, "Safari");
+  assert.equal(safariClient.rest.clientProperties.os, "Mac OS X");
+  await safariClient.rest.request("/users/@me");
+  assert.equal(fetchCalls.at(-1).options.browser, "safari_26.4");
+  assert.equal(fetchCalls.at(-1).options.os, "macos");
+  assert.equal(fetchCalls.at(-1).options.headers["Sec-CH-UA"], undefined);
+  safariClient.destroy();
 });

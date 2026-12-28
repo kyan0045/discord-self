@@ -42,7 +42,7 @@ Pass `browser` to match the browser or app where you copied your token (defaults
 const client = new Client({ browser: "edge" });
 ```
 
-Supported presets: `"chrome"`, `"brave"`, `"edge"`, `"firefox"`, and `"discord_desktop"` (aliases: `"desktop"`, `"discord-desktop"`).
+Supported presets: `"chrome"`, `"brave"`, `"edge"`, `"firefox"`, `"opera"` (aliases: `"opera gx"`, `"opera-gx"`, `"operagx"`), `"safari"`, `"discord_desktop"` (aliases: `"desktop"`, `"discord-desktop"`), and `"discord_android"` (aliases: `"android"`, `"discord-android"`, `"discord android"`, `"aliucord"`).
 
 - Match the browser that issued the token; using a mismatched browser name can cause Discord to invalidate the token.
 - Close the browser tab/app instead of clicking **Log Out** (logging out invalidates the token).

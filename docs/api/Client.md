@@ -19,6 +19,10 @@ Creates a new Discord client instance.
   retrying with backoff capped at 30 seconds. Must be a non-negative integer
   or `Infinity`.
 - `ws` (object, optional) - WebSocket options
+- `browser` (string, optional) - Browser identity preset for TLS fingerprint,
+  headers, and `X-Super-Properties`. Defaults to `"chrome"`. Supported values:
+  `"chrome"`, `"brave"`, `"edge"`, `"firefox"`, `"discord_desktop"` (aliases:
+  `"desktop"`, `"discord-desktop"`). Throws `RangeError` for unsupported values.
 - `restClass` (class, optional) - REST manager class to instantiate on login.
   Defaults to `RestManager`. Pass a subclass to add transport policy such as a
   send queue.

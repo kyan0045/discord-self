@@ -1,7 +1,10 @@
 const { EventEmitter } = require("events");
 const DiscordWebSocket = require("../connection/ws/WebSocket");
 const RestManager = require("../connection/rest/RestManager");
-const { fetchClientBuildNumber } = require("../connection/clientProperties");
+const {
+  fetchClientBuildNumber,
+  resolveBrowserPreset,
+} = require("../connection/clientProperties");
 const Guild = require("./Guild");
 const Channel = require("./Channel");
 const Message = require("./Message");
@@ -21,6 +24,8 @@ class Client extends EventEmitter {
    * @param {number} [options.maxReconnectAttempts=5] - Maximum gateway
    * reconnect attempts. Use Infinity to keep retrying with capped backoff.
    * @param {object} [options.ws] - WebSocket connection options
+   * @param {"chrome"|"brave"|"edge"|"firefox"|"discord_desktop"} [options.browser="chrome"] - Browser preset
+   * for TLS fingerprint, headers, and client properties
    * @param {typeof RestManager} [options.restClass=RestManager] - REST manager
    * class to instantiate. Subclasses can add a send queue or other transport
    * behaviour without patching the library.
@@ -36,11 +41,13 @@ class Client extends EventEmitter {
         afk: false,
       },
       maxReconnectAttempts: 5,
+      browser: "chrome",
       ws: {},
       restClass: RestManager,
       ...options,
     };
     this.options.maxReconnectAttempts ??= 5;
+    this.options.browser = resolveBrowserPreset(this.options.browser).name;
 
     if (typeof this.options.restClass !== "function") {
       throw new TypeError("options.restClass must be a constructor");
@@ -85,6 +92,7 @@ class Client extends EventEmitter {
     this.rest = new this.options.restClass(
       this.token,
       this.options.apiVersion || 9,
+      { browser: this.options.browser },
     );
     this.rest.onDebug = (msg) => this.emit("debug", msg);
 
@@ -139,19 +147,21 @@ class Client extends EventEmitter {
       this.ws.disconnect();
     }
 
-    let buildNumber = null;
-    try {
-      buildNumber = await fetchClientBuildNumber({ timeoutMs: 3000 });
-    } catch {
-      // Fall back to default build number
-    }
+    const [buildResult] = await Promise.allSettled([
+      fetchClientBuildNumber({ timeoutMs: 3000 }),
+      this.rest?.bootstrapSession?.({ timeoutMs: 3000 }),
+    ]);
 
     if (!this.token || this.rest?.destroyed) {
       return;
     }
 
-    if (buildNumber && typeof this.rest?.setBuildNumber === "function") {
-      this.rest.setBuildNumber(buildNumber);
+    if (
+      buildResult.status === "fulfilled" &&
+      buildResult.value &&
+      typeof this.rest?.setBuildNumber === "function"
+    ) {
+      this.rest.setBuildNumber(buildResult.value);
     }
 
     this.ws = new DiscordWebSocket(this, this.token, this.options);

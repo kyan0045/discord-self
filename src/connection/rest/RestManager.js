@@ -1,4 +1,4 @@
-const { fetch: wreqFetch } = require("wreq-js");
+const { createSession, fetch: wreqFetch } = require("wreq-js");
 const sendMessage = require("./methods/sendMessage");
 const react = require("./methods/react");
 const clickButton = require("./methods/clickButton");
@@ -13,15 +13,11 @@ const RestManagerDestroyedError = require("../../classes/RestManagerDestroyedErr
 const {
   DEFAULT_LOCALE,
   DEFAULT_TIMEZONE,
-  DEFAULT_USER_AGENT,
-  DEFAULT_SEC_CH_UA,
-  DEFAULT_SEC_CH_UA_MOBILE,
-  DEFAULT_SEC_CH_UA_PLATFORM,
-  DEFAULT_WREQ_BROWSER,
   DEFAULT_WREQ_OS,
   buildClientProperties,
   encodeSuperProperties,
   fetchClientBuildNumber,
+  resolveBrowserPreset,
 } = require("../clientProperties");
 
 const MAX_ROUTE_QUEUE_LENGTH = 50;
@@ -92,9 +88,10 @@ class RestManager {
    * @param {string} token - Discord token
    * @param {number} [apiVersion=9] - Discord API version
    */
-  constructor(token, apiVersion = 9) {
+  constructor(token, apiVersion = 9, options = {}) {
     this.token = token;
     this.baseURL = `https://discord.com/api/v${apiVersion}`;
+    this.browserProfile = resolveBrowserPreset(options?.browser);
 
     // Rate limiting state
     this.rateLimits = new Map(); // bucket key -> { remaining, reset, retryAfter }
@@ -110,11 +107,17 @@ class RestManager {
     this.destroyReason = null;
     this.abortController = new AbortController();
     this.onDebug = null;
+    this.session = null;
+    this._sessionPromise = null;
+    this.fingerprint = null;
 
     // Default client fingerprint headers for REST requests
-    this.clientProperties = buildClientProperties({
-      client_app_state: "focused",
-    });
+    this.clientProperties = buildClientProperties(
+      {
+        client_app_state: "focused",
+      },
+      this.browserProfile.name,
+    );
     this.superProperties = encodeSuperProperties(this.clientProperties);
 
     // Refresh build number in the background and update REST headers if newer
@@ -133,6 +136,83 @@ class RestManager {
       this.clientProperties.client_build_number = buildNumber;
       this.superProperties = encodeSuperProperties(this.clientProperties);
     }
+  }
+
+  /**
+   * Ensure a shared wreq-js Session exists for cookie and TLS reuse.
+   * @returns {Promise<import("wreq-js").Session|null>}
+   */
+  async ensureSession() {
+    if (this.destroyed || typeof createSession !== "function") return null;
+    if (this.session && !this.session.closed) return this.session;
+    if (this._sessionPromise) return this._sessionPromise;
+
+    const run = createSession({
+      browser: this.browserProfile.wreqBrowser,
+      os: DEFAULT_WREQ_OS,
+    })
+      .then((session) => {
+        if (this.destroyed) {
+          session?.close?.().catch(() => {});
+          return null;
+        }
+        this.session = session;
+        return session;
+      })
+      .catch(() => null);
+
+    this._sessionPromise = run;
+    try {
+      return await run;
+    } finally {
+      if (this._sessionPromise === run) {
+        this._sessionPromise = null;
+      }
+    }
+  }
+
+  /**
+   * Warm the shared session with unauthenticated /experiments to collect
+   * Discord cookies and fingerprint/installation_id.
+   * @param {{ timeoutMs?: number }} [options]
+   * @returns {Promise<string|null>}
+   */
+  async bootstrapSession({ timeoutMs = 3000 } = {}) {
+    try {
+      const session = await this.ensureSession();
+      if (!session || this.destroyed) return null;
+
+      const res = await session.fetch(`${this.baseURL}/experiments`, {
+        headers: {
+          "User-Agent": this.browserProfile.userAgent,
+          ...this.browserProfile.extraHeaders,
+          Accept: "*/*",
+          "Accept-Language": `${DEFAULT_LOCALE},en;q=0.9`,
+          Origin: "https://discord.com",
+          Referer: "https://discord.com/channels/@me",
+          "X-Super-Properties": this.superProperties,
+          "X-Discord-Locale": DEFAULT_LOCALE,
+          "X-Discord-Timezone": DEFAULT_TIMEZONE,
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!res.ok || this.destroyed) return null;
+
+      const data = await res.json().catch(() => null);
+      if (
+        !this.destroyed &&
+        typeof data?.fingerprint === "string" &&
+        data.fingerprint.length > 0
+      ) {
+        this.fingerprint = data.fingerprint;
+        this.clientProperties.installation_id = data.fingerprint;
+        this.superProperties = encodeSuperProperties(this.clientProperties);
+        return this.fingerprint;
+      }
+    } catch {
+      // Fall back without session cookies/fingerprint
+    }
+    return null;
   }
 
   /**
@@ -348,13 +428,12 @@ class RestManager {
 
         try {
           const headers = {
-            "User-Agent": DEFAULT_USER_AGENT,
-            "Sec-CH-UA": DEFAULT_SEC_CH_UA,
-            "Sec-CH-UA-Mobile": DEFAULT_SEC_CH_UA_MOBILE,
-            "Sec-CH-UA-Platform": DEFAULT_SEC_CH_UA_PLATFORM,
+            "User-Agent": this.browserProfile.userAgent,
+            ...this.browserProfile.extraHeaders,
             Accept: "*/*",
             "Accept-Language": `${DEFAULT_LOCALE},en;q=0.9`,
             Origin: "https://discord.com",
+            Referer: "https://discord.com/channels/@me",
             Authorization: this.token,
             "X-Super-Properties": this.superProperties,
             "X-Discord-Locale": DEFAULT_LOCALE,
@@ -369,17 +448,29 @@ class RestManager {
           const hasContentType = Object.keys(headers).some(
             (key) => key.toLowerCase() === "content-type",
           );
-          if (!(options.body instanceof FormData) && !hasContentType) {
+          if (
+            options.body !== undefined &&
+            options.body !== null &&
+            !(options.body instanceof FormData) &&
+            !hasContentType
+          ) {
             headers["Content-Type"] = "application/json";
           }
 
-          const response = await wreqFetch(url, {
-            browser: DEFAULT_WREQ_BROWSER,
-            os: DEFAULT_WREQ_OS,
-            ...options,
-            headers,
-            signal,
-          });
+          const useSession = this.session && !this.session.closed;
+          const response = useSession
+            ? await this.session.fetch(url, {
+                ...options,
+                headers,
+                signal,
+              })
+            : await wreqFetch(url, {
+                browser: this.browserProfile.wreqBrowser,
+                os: DEFAULT_WREQ_OS,
+                ...options,
+                headers,
+                signal,
+              });
 
           // Update rate limit info from headers
           this.updateRateLimits(
@@ -738,6 +829,11 @@ class RestManager {
     for (const request of queued) request.reject(this.destroyReason);
 
     this.abortController.abort(this.destroyReason);
+
+    const activeSession = this.session;
+    this.session = null;
+    this._sessionPromise = null;
+    activeSession?.close?.().catch(() => {});
   }
 
   /**

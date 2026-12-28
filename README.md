@@ -7,6 +7,8 @@ A lightweight Discord selfbot library for Node.js with minimal dependencies.
 
 ## Installation
 
+Requires Node.js `>= 20`.
+
 ```bash
 npm install discord-self-lite
 ```
@@ -32,6 +34,20 @@ client.on("messageCreate", async (message) => {
 });
 ```
 
+### Browser Identity
+
+Pass `browser` to match the browser or app where you copied your token (defaults to `"chrome"`):
+
+```javascript
+const client = new Client({ browser: "edge" });
+```
+
+Supported presets: `"chrome"`, `"brave"`, `"edge"`, `"firefox"`, and `"discord_desktop"` (aliases: `"desktop"`, `"discord-desktop"`).
+
+- Match the browser that issued the token; using a mismatched browser name can cause Discord to invalidate the token.
+- Close the browser tab/app instead of clicking **Log Out** (logging out invalidates the token).
+- Avoid reusing a token across a different OS and IP in the same step.
+
 ## Features
 
 - ✅ WebSocket connection to Discord Gateway
@@ -46,7 +62,7 @@ client.on("messageCreate", async (message) => {
 - ✅ **Webhook support** - Send messages to Discord webhooks
 - ✅ **Extensible REST transport** - Subclass `RestManager` through `restClass`
 - ✅ **Clean shutdown** - Abort in-flight REST work with `client.destroy()`
-- ✅ Minimal dependencies (only `ws`)
+- ✅ **Browser identity presets** - Match `chrome`, `brave`, `edge`, `firefox`, or `discord_desktop` TLS and header profiles via `wreq-js`
 
 ## API Reference
 

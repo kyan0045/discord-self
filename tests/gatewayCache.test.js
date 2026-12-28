@@ -8,6 +8,16 @@ const origWreq = require(wreqPath);
 require.cache[wreqPath].exports = {
   ...origWreq,
   fetch: (...args) => global.fetch(...args),
+  createSession: async (sessionOpts = {}) => ({
+    closed: false,
+    fetch: (url, init = {}) =>
+      global.fetch(url, {
+        browser: sessionOpts.browser,
+        os: sessionOpts.os,
+        ...init,
+      }),
+    close: async () => {},
+  }),
 };
 
 const DiscordWebSocket = require("../src/connection/ws/WebSocket");
@@ -1291,4 +1301,95 @@ test("Message, Channel, and Guild fixes preserve User, validate inputs, and clea
   await assert.rejects(guild.fetchMembers(), {
     code: "REST_MANAGER_DESTROYED",
   });
+});
+
+test("Client browser preset switches Chrome/Firefox identity and detects locale", async (t) => {
+  const { DEFAULT_LOCALE } = require("../src/connection/clientProperties");
+  assert.equal(typeof DEFAULT_LOCALE, "string");
+  assert.ok(DEFAULT_LOCALE.length > 0);
+
+  assert.throws(() => new Client({ browser: "safari" }), RangeError);
+
+  const fetchCalls = [];
+  const origFetch = global.fetch;
+  t.after(() => {
+    global.fetch = origFetch;
+  });
+  global.fetch = async (url, options) => {
+    fetchCalls.push({ url, options });
+    if (String(url).endsWith("/experiments")) {
+      return new Response(JSON.stringify({ fingerprint: "123.abc" }), {
+        status: 200,
+      });
+    }
+    return new Response(JSON.stringify({ id: "1" }), { status: 200 });
+  };
+
+  const chromeClient = new Client();
+  assert.equal(chromeClient.options.browser, "chrome");
+  chromeClient.connect = async () => {};
+  const chromeLogin = chromeClient.login("token-chrome");
+  chromeClient.emit("ready", {});
+  await chromeLogin;
+  await chromeClient.rest.bootstrapSession();
+  assert.equal(chromeClient.rest.fingerprint, "123.abc");
+  assert.equal(chromeClient.rest.clientProperties.installation_id, "123.abc");
+  assert.equal(chromeClient.rest.clientProperties.browser, "Chrome");
+  await chromeClient.rest.request("/users/@me");
+  assert.equal(fetchCalls.at(-1).options.browser, "chrome_149");
+  assert.ok(fetchCalls.at(-1).options.headers["Sec-CH-UA"]);
+  assert.equal(
+    fetchCalls.at(-1).options.headers.Referer,
+    "https://discord.com/channels/@me",
+  );
+  chromeClient.destroy();
+
+  const firefoxClient = new Client({ browser: "firefox" });
+  assert.equal(firefoxClient.options.browser, "firefox");
+  firefoxClient.connect = async () => {};
+  const firefoxLogin = firefoxClient.login("token-firefox");
+  firefoxClient.emit("ready", {});
+  await firefoxLogin;
+  assert.equal(firefoxClient.rest.clientProperties.browser, "Firefox");
+  await firefoxClient.rest.request("/users/@me");
+  assert.equal(fetchCalls.at(-1).options.browser, "firefox_151");
+  assert.equal(fetchCalls.at(-1).options.headers["Sec-CH-UA"], undefined);
+  firefoxClient.destroy();
+
+  const braveClient = new Client({ browser: "brave" });
+  braveClient.connect = async () => {};
+  const braveLogin = braveClient.login("token-brave");
+  braveClient.emit("ready", {});
+  await braveLogin;
+  assert.equal(braveClient.rest.clientProperties.browser, "Brave");
+  await braveClient.rest.request("/users/@me");
+  assert.equal(fetchCalls.at(-1).options.browser, "chrome_149");
+  assert.match(fetchCalls.at(-1).options.headers["Sec-CH-UA"], /"Brave"/);
+  braveClient.destroy();
+
+  const edgeClient = new Client({ browser: "edge" });
+  edgeClient.connect = async () => {};
+  const edgeLogin = edgeClient.login("token-edge");
+  edgeClient.emit("ready", {});
+  await edgeLogin;
+  assert.equal(edgeClient.rest.clientProperties.browser, "Edge");
+  await edgeClient.rest.request("/users/@me");
+  assert.equal(fetchCalls.at(-1).options.browser, "edge_148");
+  assert.match(
+    fetchCalls.at(-1).options.headers["Sec-CH-UA"],
+    /"Microsoft Edge"/,
+  );
+  edgeClient.destroy();
+
+  const desktopClient = new Client({ browser: "desktop" });
+  assert.equal(desktopClient.options.browser, "discord_desktop");
+  desktopClient.connect = async () => {};
+  const desktopLogin = desktopClient.login("token-desktop");
+  desktopClient.emit("ready", {});
+  await desktopLogin;
+  assert.equal(desktopClient.rest.clientProperties.browser, "Discord Client");
+  assert.equal(desktopClient.rest.clientProperties.client_version, "1.0.9275");
+  await desktopClient.rest.request("/users/@me");
+  assert.equal(fetchCalls.at(-1).options.headers["Sec-CH-UA"], undefined);
+  desktopClient.destroy();
 });

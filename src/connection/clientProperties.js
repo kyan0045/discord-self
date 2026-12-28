@@ -4,7 +4,8 @@ const { fetch: wreqFetch } = require("wreq-js");
 const DEFAULT_BROWSER_VERSION = "149.0.0.0";
 const DEFAULT_CLIENT_BUILD_NUMBER = 700817;
 const DEFAULT_CAPABILITIES = 1767421;
-const DEFAULT_LOCALE = "en-US";
+const DEFAULT_LOCALE =
+  Intl.DateTimeFormat().resolvedOptions().locale || "en-US";
 const DEFAULT_WREQ_BROWSER = "chrome_149";
 
 let cachedBuildNumber = null;
@@ -16,6 +17,7 @@ const PLATFORM_DEFAULTS = {
     osVersion: "10",
     wreqOs: "windows",
     uaPlatform: "Windows NT 10.0; Win64; x64",
+    firefoxUaPlatform: "Windows NT 10.0; Win64; x64",
     secChUaPlatform: '"Windows"',
   },
   darwin: {
@@ -23,6 +25,7 @@ const PLATFORM_DEFAULTS = {
     osVersion: "10.15.7",
     wreqOs: "macos",
     uaPlatform: "Macintosh; Intel Mac OS X 10_15_7",
+    firefoxUaPlatform: "Macintosh; Intel Mac OS X 10.15",
     secChUaPlatform: '"macOS"',
   },
   linux: {
@@ -30,6 +33,7 @@ const PLATFORM_DEFAULTS = {
     osVersion: "",
     wreqOs: "linux",
     uaPlatform: "X11; Linux x86_64",
+    firefoxUaPlatform: "X11; Linux x86_64",
     secChUaPlatform: '"Linux"',
   },
 };
@@ -44,6 +48,93 @@ const DEFAULT_SEC_CH_UA_MOBILE = "?0";
 const DEFAULT_SEC_CH_UA_PLATFORM = DEFAULT_PLATFORM.secChUaPlatform;
 const DEFAULT_TIMEZONE =
   Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+const BROWSER_PRESETS = {
+  chrome: {
+    name: "chrome",
+    browser: "Chrome",
+    browserVersion: DEFAULT_BROWSER_VERSION,
+    wreqBrowser: DEFAULT_WREQ_BROWSER,
+    userAgent: DEFAULT_USER_AGENT,
+    extraHeaders: {
+      "Sec-CH-UA": DEFAULT_SEC_CH_UA,
+      "Sec-CH-UA-Mobile": DEFAULT_SEC_CH_UA_MOBILE,
+      "Sec-CH-UA-Platform": DEFAULT_SEC_CH_UA_PLATFORM,
+    },
+    extraProperties: {},
+  },
+  brave: {
+    name: "brave",
+    browser: "Brave",
+    browserVersion: DEFAULT_BROWSER_VERSION,
+    wreqBrowser: DEFAULT_WREQ_BROWSER,
+    userAgent: DEFAULT_USER_AGENT,
+    extraHeaders: {
+      "Sec-CH-UA": '"Brave";v="149", "Chromium";v="149", "Not)A;Brand";v="24"',
+      "Sec-CH-UA-Mobile": DEFAULT_SEC_CH_UA_MOBILE,
+      "Sec-CH-UA-Platform": DEFAULT_SEC_CH_UA_PLATFORM,
+    },
+    extraProperties: {},
+  },
+  edge: {
+    name: "edge",
+    browser: "Edge",
+    browserVersion: "148.0.0.0",
+    wreqBrowser: "edge_148",
+    userAgent: `Mozilla/5.0 (${DEFAULT_PLATFORM.uaPlatform}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36 Edg/148.0.0.0`,
+    extraHeaders: {
+      "Sec-CH-UA":
+        '"Chromium";v="148", "Microsoft Edge";v="148", "Not/A)Brand";v="99"',
+      "Sec-CH-UA-Mobile": DEFAULT_SEC_CH_UA_MOBILE,
+      "Sec-CH-UA-Platform": DEFAULT_SEC_CH_UA_PLATFORM,
+    },
+    extraProperties: {},
+  },
+  firefox: {
+    name: "firefox",
+    browser: "Firefox",
+    browserVersion: "151.0",
+    wreqBrowser: "firefox_151",
+    userAgent: `Mozilla/5.0 (${DEFAULT_PLATFORM.firefoxUaPlatform}; rv:151.0) Gecko/20100101 Firefox/151.0`,
+    extraHeaders: {},
+    extraProperties: {},
+  },
+  discord_desktop: {
+    name: "discord_desktop",
+    browser: "Discord Client",
+    browserVersion: DEFAULT_BROWSER_VERSION,
+    wreqBrowser: DEFAULT_WREQ_BROWSER,
+    userAgent: `Mozilla/5.0 (${DEFAULT_PLATFORM.uaPlatform}) AppleWebKit/537.36 (KHTML, like Gecko) discord/1.0.9275 Chrome/${DEFAULT_BROWSER_VERSION} Electron/44.13.2 Safari/537.36`,
+    extraHeaders: {},
+    extraProperties: {
+      client_version: "1.0.9275",
+      native_build_number: 101989,
+      os_arch: process.arch,
+    },
+  },
+};
+
+const PRESET_ALIASES = {
+  desktop: "discord_desktop",
+  "discord-desktop": "discord_desktop",
+  "discord client": "discord_desktop",
+};
+
+function resolveBrowserPreset(preset = "chrome") {
+  if (preset === undefined || preset === null) {
+    return BROWSER_PRESETS.chrome;
+  }
+  if (typeof preset === "string") {
+    const raw = preset.trim().toLowerCase();
+    const key = PRESET_ALIASES[raw] ?? raw;
+    if (Object.hasOwn(BROWSER_PRESETS, key)) {
+      return BROWSER_PRESETS[key];
+    }
+  }
+  throw new RangeError(
+    `Unsupported browser preset "${preset}". Expected "chrome", "brave", "edge", "firefox", or "discord_desktop".`,
+  );
+}
 
 function getClientBuildNumber() {
   return cachedBuildNumber ?? DEFAULT_CLIENT_BUILD_NUMBER;
@@ -115,16 +206,17 @@ async function fetchClientBuildNumber({
   }
 }
 
-function buildClientProperties(overrides = {}) {
+function buildClientProperties(overrides = {}, preset = "chrome") {
+  const profile = resolveBrowserPreset(preset);
   return {
     os: DEFAULT_PLATFORM.os,
-    browser: "Chrome",
+    browser: profile.browser,
     device: "",
     device_model_name: "",
     system_locale: DEFAULT_LOCALE,
     has_client_mods: false,
-    browser_user_agent: DEFAULT_USER_AGENT,
-    browser_version: DEFAULT_BROWSER_VERSION,
+    browser_user_agent: profile.userAgent,
+    browser_version: profile.browserVersion,
     os_version: DEFAULT_PLATFORM.osVersion,
     referrer: "",
     referring_domain: "",
@@ -137,6 +229,7 @@ function buildClientProperties(overrides = {}) {
     launch_signature: randomUUID(),
     client_app_state: "unfocused",
     client_heartbeat_session_id: randomUUID(),
+    ...profile.extraProperties,
     ...overrides,
   };
 }
@@ -158,6 +251,8 @@ module.exports = {
   DEFAULT_TIMEZONE,
   DEFAULT_WREQ_BROWSER,
   DEFAULT_WREQ_OS,
+  BROWSER_PRESETS,
+  resolveBrowserPreset,
   getClientBuildNumber,
   fetchClientBuildNumber,
   buildClientProperties,

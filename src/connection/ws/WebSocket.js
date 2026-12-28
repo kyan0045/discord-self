@@ -7,11 +7,10 @@ const ClientUser = require("../../classes/ClientUser");
 const {
   DEFAULT_CAPABILITIES,
   DEFAULT_LOCALE,
-  DEFAULT_USER_AGENT,
-  DEFAULT_WREQ_BROWSER,
   DEFAULT_WREQ_OS,
   buildClientProperties,
   getClientBuildNumber,
+  resolveBrowserPreset,
 } = require("../clientProperties");
 class DiscordWebSocket extends EventEmitter {
   constructor(client, token, options = {}) {
@@ -19,6 +18,7 @@ class DiscordWebSocket extends EventEmitter {
     this.client = client;
     this.token = token;
     this.options = options;
+    this.browserProfile = resolveBrowserPreset(this.options?.browser);
     this.ws = null;
     this.heartbeatInterval = null;
     this.sequence = null;
@@ -60,13 +60,17 @@ class DiscordWebSocket extends EventEmitter {
         ? this.options.ws
         : {};
     const wsOptions = {
-      browser: DEFAULT_WREQ_BROWSER,
+      browser: this.browserProfile.wreqBrowser,
       os: DEFAULT_WREQ_OS,
       ...userWsOptions,
       headers: {
         Origin: "https://discord.com",
-        "User-Agent": DEFAULT_USER_AGENT,
+        "User-Agent": this.browserProfile.userAgent,
+        ...this.browserProfile.extraHeaders,
         "Accept-Language": `${DEFAULT_LOCALE},en;q=0.9`,
+        "Sec-Fetch-Dest": "empty",
+        "Sec-Fetch-Mode": "websocket",
+        "Sec-Fetch-Site": "cross-site",
         ...userWsOptions.headers,
       },
     };
@@ -291,7 +295,7 @@ class DiscordWebSocket extends EventEmitter {
       this.client?.rest?.clientProperties &&
       typeof this.client.rest.clientProperties === "object"
         ? this.client.rest.clientProperties
-        : buildClientProperties();
+        : buildClientProperties({}, this.browserProfile.name);
     const payload = {
       op: 2,
       d: {

@@ -1,4 +1,5 @@
 const { randomUUID } = require("crypto");
+const { fetch: wreqFetch } = require("wreq-js");
 const sendMessage = require("./methods/sendMessage");
 const react = require("./methods/react");
 const clickButton = require("./methods/clickButton");
@@ -14,8 +15,11 @@ const {
   DEFAULT_LOCALE,
   DEFAULT_TIMEZONE,
   DEFAULT_USER_AGENT,
+  DEFAULT_WREQ_BROWSER,
+  DEFAULT_WREQ_OS,
   buildClientProperties,
   encodeSuperProperties,
+  fetchClientBuildNumber,
 } = require("../clientProperties");
 
 const MAX_ROUTE_QUEUE_LENGTH = 50;
@@ -111,6 +115,17 @@ class RestManager {
       client_heartbeat_session_id: randomUUID(),
     });
     this.superProperties = encodeSuperProperties(this.clientProperties);
+
+    // Refresh build number in the background and update REST headers if newer
+    fetchClientBuildNumber()
+      .then((buildNumber) => {
+        if (this.destroyed) return;
+        if (buildNumber !== this.clientProperties.client_build_number) {
+          this.clientProperties.client_build_number = buildNumber;
+          this.superProperties = encodeSuperProperties(this.clientProperties);
+        }
+      })
+      .catch(() => {});
   }
 
   /**
@@ -348,7 +363,9 @@ class RestManager {
             headers["Content-Type"] = "application/json";
           }
 
-          const response = await fetch(url, {
+          const response = await wreqFetch(url, {
+            browser: DEFAULT_WREQ_BROWSER,
+            os: DEFAULT_WREQ_OS,
             ...options,
             headers,
             signal,

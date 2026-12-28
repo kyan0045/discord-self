@@ -54,7 +54,7 @@
     "url": "https://github.com/sponsors/kyan0045"
   },
   "dependencies": {
-    "ws": "^8.21.1"
+    "wreq-js": "^3.3.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.35.0",

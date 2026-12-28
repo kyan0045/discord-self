@@ -1,4 +1,4 @@
-const WebSocket = require("ws");
+const { WebSocket } = require("wreq-js");
 const { EventEmitter } = require("events");
 const Message = require("../../classes/Message");
 const Guild = require("../../classes/Guild");
@@ -8,6 +8,8 @@ const {
   DEFAULT_CAPABILITIES,
   DEFAULT_LOCALE,
   DEFAULT_USER_AGENT,
+  DEFAULT_WREQ_BROWSER,
+  DEFAULT_WREQ_OS,
   buildClientProperties,
 } = require("../clientProperties");
 class DiscordWebSocket extends EventEmitter {
@@ -57,6 +59,8 @@ class DiscordWebSocket extends EventEmitter {
         ? this.options.ws
         : {};
     const wsOptions = {
+      browser: DEFAULT_WREQ_BROWSER,
+      os: DEFAULT_WREQ_OS,
       ...userWsOptions,
       headers: {
         Origin: "https://discord.com",
@@ -68,28 +72,29 @@ class DiscordWebSocket extends EventEmitter {
     const ws = new WebSocket(gatewayUrl, wsOptions);
     this.ws = ws;
 
-    ws.on("open", () => {
+    ws.onopen = () => {
       if (this.ws !== ws) return;
       this.client.emit("debug", "WebSocket connected");
       this.client.emit("connected");
-    });
+    };
 
-    ws.on("message", (data) => {
+    ws.onmessage = (event) => {
       if (this.ws !== ws) return;
-      this.handleMessage(data);
-    });
+      this.handleMessage(event.data);
+    };
 
-    ws.on("close", (code, reason) => {
-      this.handleClose(ws, code, reason);
-    });
+    ws.onclose = (event) => {
+      this.handleClose(ws, event.code, event.reason);
+    };
 
-    ws.on("error", (error) => {
+    ws.onerror = (event) => {
       if (this.ws !== ws) return;
 
+      const error = event?.error ?? event?.message ?? event;
       const err = error instanceof Error ? error : new Error(String(error));
       err.fatal = false;
       this.client.emit("error", err);
-    });
+    };
   }
 
   /**

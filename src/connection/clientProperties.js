@@ -11,8 +11,16 @@ let cachedBuildNumber = null;
 let pendingBuildNumberFetch = null;
 
 const PLATFORM_DEFAULTS = {
-  win32: { os: "Windows", wreqOs: "windows", uaPlatform: "Windows NT 10.0; Win64; x64" },
-  darwin: { os: "Mac OS X", wreqOs: "macos", uaPlatform: "Macintosh; Intel Mac OS X 10.15" },
+  win32: {
+    os: "Windows",
+    wreqOs: "windows",
+    uaPlatform: "Windows NT 10.0; Win64; x64",
+  },
+  darwin: {
+    os: "Mac OS X",
+    wreqOs: "macos",
+    uaPlatform: "Macintosh; Intel Mac OS X 10.15",
+  },
   linux: { os: "Linux", wreqOs: "linux", uaPlatform: "X11; Linux x86_64" },
 };
 
@@ -27,7 +35,10 @@ function getClientBuildNumber() {
   return cachedBuildNumber ?? DEFAULT_CLIENT_BUILD_NUMBER;
 }
 
-async function fetchClientBuildNumber({ force = false, timeoutMs = 5000 } = {}) {
+async function fetchClientBuildNumber({
+  force = false,
+  timeoutMs = 5000,
+} = {}) {
   if (!force && cachedBuildNumber !== null) {
     return cachedBuildNumber;
   }

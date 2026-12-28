@@ -8,16 +8,6 @@ const origWreq = require(wreqPath);
 require.cache[wreqPath].exports = {
   ...origWreq,
   fetch: (...args) => global.fetch(...args),
-  createSession: async (sessionOpts = {}) => ({
-    closed: false,
-    fetch: (url, init = {}) =>
-      global.fetch(url, {
-        browser: sessionOpts.browser,
-        os: sessionOpts.os,
-        ...init,
-      }),
-    close: async () => {},
-  }),
 };
 
 const DiscordWebSocket = require("../src/connection/ws/WebSocket");
@@ -1317,11 +1307,6 @@ test("Client browser preset switches Chrome/Firefox identity and detects locale"
   });
   global.fetch = async (url, options) => {
     fetchCalls.push({ url, options });
-    if (String(url).endsWith("/experiments")) {
-      return new Response(JSON.stringify({ fingerprint: "123.abc" }), {
-        status: 200,
-      });
-    }
     return new Response(JSON.stringify({ id: "1" }), { status: 200 });
   };
 
@@ -1331,9 +1316,6 @@ test("Client browser preset switches Chrome/Firefox identity and detects locale"
   const chromeLogin = chromeClient.login("token-chrome");
   chromeClient.emit("ready", {});
   await chromeLogin;
-  await chromeClient.rest.bootstrapSession();
-  assert.equal(chromeClient.rest.fingerprint, "123.abc");
-  assert.equal(chromeClient.rest.clientProperties.installation_id, "123.abc");
   assert.equal(chromeClient.rest.clientProperties.browser, "Chrome");
   await chromeClient.rest.request("/users/@me");
   assert.equal(fetchCalls.at(-1).options.browser, "chrome_149");

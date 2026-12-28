@@ -147,21 +147,19 @@ class Client extends EventEmitter {
       this.ws.disconnect();
     }
 
-    const [buildResult] = await Promise.allSettled([
-      fetchClientBuildNumber({ timeoutMs: 3000 }),
-      this.rest?.bootstrapSession?.({ timeoutMs: 3000 }),
-    ]);
+    let buildNumber = null;
+    try {
+      buildNumber = await fetchClientBuildNumber({ timeoutMs: 3000 });
+    } catch {
+      // Fall back to default build number
+    }
 
     if (!this.token || this.rest?.destroyed) {
       return;
     }
 
-    if (
-      buildResult.status === "fulfilled" &&
-      buildResult.value &&
-      typeof this.rest?.setBuildNumber === "function"
-    ) {
-      this.rest.setBuildNumber(buildResult.value);
+    if (buildNumber && typeof this.rest?.setBuildNumber === "function") {
+      this.rest.setBuildNumber(buildNumber);
     }
 
     this.ws = new DiscordWebSocket(this, this.token, this.options);

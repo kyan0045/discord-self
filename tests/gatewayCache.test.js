@@ -2,6 +2,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 
+// Route wreq-js fetch through global.fetch so tests can stub HTTP calls
+const wreqPath = require.resolve("wreq-js");
+const origWreq = require(wreqPath);
+require.cache[wreqPath].exports = {
+  ...origWreq,
+  fetch: (...args) => global.fetch(...args),
+};
+
 const DiscordWebSocket = require("../src/connection/ws/WebSocket");
 const RestManager = require("../src/connection/rest/RestManager");
 const Client = require("../src/classes/Client");
@@ -772,10 +780,9 @@ test("Client destroy and disconnect settle pending login and clean up re-logins"
   client3.destroy();
 
   // Verify options.ws forwarding and prior socket disconnect on connect()
-  const wsPath = require.resolve("ws");
   const discordWsPath = require.resolve("../src/connection/ws/WebSocket");
   const clientPath = require.resolve("../src/classes/Client");
-  const origWsModule = require.cache[wsPath].exports;
+  const origWreqModule = require.cache[wreqPath].exports;
   const origDiscordWsCache = require.cache[discordWsPath];
   const origClientCache = require.cache[clientPath];
 
@@ -797,12 +804,15 @@ test("Client destroy and disconnect settle pending login and clean up re-logins"
   MockWebSocket.CONNECTING = 0;
 
   t.after(() => {
-    require.cache[wsPath].exports = origWsModule;
+    require.cache[wreqPath].exports = origWreqModule;
     require.cache[discordWsPath] = origDiscordWsCache;
     require.cache[clientPath] = origClientCache;
   });
 
-  require.cache[wsPath].exports = MockWebSocket;
+  require.cache[wreqPath].exports = {
+    ...origWreqModule,
+    WebSocket: MockWebSocket,
+  };
   delete require.cache[discordWsPath];
   delete require.cache[clientPath];
   const FreshClient = require("../src/classes/Client");

@@ -26,6 +26,7 @@ async function sendMessage(rest, channelId, payload) {
     mobile_network_type: "unknown",
     content: undefined,
     nonce: generateNonce(),
+    enforce_nonce: true,
     tts: false,
     flags: 0,
     ...payloadOverrides,
@@ -58,7 +59,7 @@ async function sendMessage(rest, channelId, payload) {
         (file.data !== undefined || file.attachment !== undefined)
       ) {
         filesToUpload.push(file);
-      } else if (file) {
+      } else if (file !== undefined && file !== null) {
         filesToUpload.push({ data: file });
       }
     }

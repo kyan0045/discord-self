@@ -13,16 +13,17 @@ class ClientUser extends User {
    * @param {number} [presence.since] - Unix timestamp of when the status was set
    * @returns {void}
    */
-  setPresence(presence) {
+  setPresence(presence = {}) {
     if (!this.client.ws || !this.client.ws.ready) {
       throw new Error("Client is not connected");
     }
 
+    const data = presence && typeof presence === "object" ? presence : {};
     const presenceData = {
-      status: presence.status || "online",
-      since: presence.since || 0,
-      activities: presence.activities || [],
-      afk: presence.afk || false,
+      status: data.status || "online",
+      since: data.since || 0,
+      activities: data.activities || [],
+      afk: data.afk || false,
     };
 
     // Send presence update via WebSocket
@@ -41,11 +42,12 @@ class ClientUser extends User {
    * @returns {void}
    */
   setStatus(status) {
+    const current = this.client.options.presence;
     this.setPresence({
       status: status,
-      since: this.client.options.presence.since,
-      activities: this.client.options.presence.activities,
-      afk: this.client.options.presence.afk,
+      since: current?.since,
+      activities: current?.activities,
+      afk: current?.afk,
     });
   }
 
@@ -58,12 +60,13 @@ class ClientUser extends User {
    * @returns {void}
    */
   setActivity(activity) {
+    const current = this.client.options.presence;
     const activities = activity ? [activity] : [];
     this.setPresence({
-      status: this.client.options.presence.status,
-      since: this.client.options.presence.since,
+      status: current?.status,
+      since: current?.since,
       activities: activities,
-      afk: this.client.options.presence.afk,
+      afk: current?.afk,
     });
   }
 }

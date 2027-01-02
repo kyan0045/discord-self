@@ -10,6 +10,7 @@ const Channel = require("./Channel");
 const Message = require("./Message");
 const User = require("./User");
 const RestManagerDestroyedError = require("./RestManagerDestroyedError");
+const { normalizeMessagePayload } = require("./utils");
 
 /**
  * The main client for connecting to Discord
@@ -69,6 +70,7 @@ class Client extends EventEmitter {
     this.ws = null;
     this.rest = null;
     this._loginReject = null;
+    this._connectGeneration = 0;
     this._awaitCleanups = new Set();
     this.guilds = new Map(); // Cache for Guild instances
     this.channels = new Map(); // Cache for Channel instances
@@ -143,23 +145,34 @@ class Client extends EventEmitter {
       throw new Error("Token is required. Call login() first.");
     }
 
+    const generation = ++this._connectGeneration;
+    const rest = this.rest;
+
     if (this.ws) {
       this.ws.disconnect();
     }
 
     let buildNumber = null;
     try {
-      buildNumber = await fetchClientBuildNumber({ timeoutMs: 3000 });
+      buildNumber = await fetchClientBuildNumber({
+        timeoutMs: 3000,
+        browser: this.options.browser,
+      });
     } catch {
       // Fall back to default build number
     }
 
-    if (!this.token || this.rest?.destroyed) {
+    if (
+      generation !== this._connectGeneration ||
+      !this.token ||
+      rest?.destroyed ||
+      this.rest !== rest
+    ) {
       return;
     }
 
-    if (buildNumber && typeof this.rest?.setBuildNumber === "function") {
-      this.rest.setBuildNumber(buildNumber);
+    if (buildNumber && typeof rest?.setBuildNumber === "function") {
+      rest.setBuildNumber(buildNumber);
     }
 
     this.ws = new DiscordWebSocket(this, this.token, this.options);
@@ -171,6 +184,7 @@ class Client extends EventEmitter {
    * @returns {void}
    */
   disconnect() {
+    this._connectGeneration++;
     if (this._loginReject) {
       this._loginReject(new Error("Client disconnected before ready"));
     }
@@ -198,22 +212,7 @@ class Client extends EventEmitter {
    * @returns {Promise<Message|null>} The sent message object
    */
   async sendMessage(channelId, content, options) {
-    let payload = content;
-    if (options && typeof options === "object") {
-      const base =
-        typeof content === "string"
-          ? { content }
-          : content && typeof content === "object"
-            ? { ...content }
-            : {};
-      payload = { ...base, ...options };
-      if (payload.allowedMentions !== undefined) {
-        if (payload.allowed_mentions === undefined) {
-          payload.allowed_mentions = payload.allowedMentions;
-        }
-        delete payload.allowedMentions;
-      }
-    }
+    const payload = normalizeMessagePayload(content, options);
     const data = await this.rest.sendMessage(channelId, payload);
     return data ? new Message(this, data) : null;
   }
@@ -296,8 +295,18 @@ class Client extends EventEmitter {
    * @returns {Promise<Guild>} The guild instance with fresh data
    */
   async fetchGuild(id) {
+    const previous = this.guilds.get(id) || null;
     const data = await this.rest.fetchGuild(id);
     const guild = new Guild(this, this.rest, data);
+    if (previous) {
+      guild._members = previous._members;
+      for (const member of guild._members.values()) {
+        if (member && typeof member === "object") {
+          member.guild = guild;
+          if ("_permissions" in member) member._permissions = null;
+        }
+      }
+    }
     this.guilds.set(id, guild); // Update cache with fresh data
 
     // Also fetch and cache the client's member information for this guild
@@ -312,9 +321,9 @@ class Client extends EventEmitter {
     } catch (error) {
       // If fetching member fails, continue without it
       // This might happen if the bot doesn't have permission or other issues
-      console.warn(
-        `Failed to fetch member data for guild ${id}:`,
-        error.message,
+      this.emit(
+        "debug",
+        `Failed to fetch member data for guild ${id}: ${error?.message ?? String(error)}`,
       );
     }
 

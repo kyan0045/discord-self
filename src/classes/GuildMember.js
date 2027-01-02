@@ -2,18 +2,7 @@
  * Represents a Discord guild member
  */
 const Permissions = require("./Permissions");
-
-/**
- * Safe BigInt conversion
- * @param {*} value - Value to convert to BigInt
- * @returns {bigint} BigInt representation
- */
-function toBigInt(value) {
-  if (typeof value === "bigint") return value;
-  if (typeof value === "string") return BigInt(value);
-  if (typeof value === "number") return BigInt(value);
-  return 0n;
-}
+const { toBigInt } = require("./utils");
 
 class GuildMember {
   /**
@@ -73,7 +62,7 @@ class GuildMember {
     let permissions = 0n;
 
     // If member is the guild owner, they have all permissions
-    if (this.id === this.guild.ownerId) {
+    if (this.id && this.id === this.guild.ownerId) {
       permissions = Permissions.ALL;
     } else {
       // Start with @everyone role permissions

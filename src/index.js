@@ -1,8 +1,7 @@
 /**
  * discord-self-lite - A lightweight Discord selfbot library
  * @module discord-self-lite
- * @version 0.2.4
- * @description A modern, lightweight Discord selfbot library with webhook support, built for Node.js 18.13+ with minimal external dependencies (only ws for WebSocket connections).
+ * @description A modern, lightweight Discord selfbot library with webhook support, built for Node.js 20+ with minimal external dependencies (only wreq-js for browser-impersonating HTTP and WebSocket transport).
  *
  * @example
  * // Import the library

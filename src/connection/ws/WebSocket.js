@@ -1,5 +1,4 @@
 const { WebSocket } = require("wreq-js");
-const { EventEmitter } = require("events");
 const Message = require("../../classes/Message");
 const Guild = require("../../classes/Guild");
 const Channel = require("../../classes/Channel");
@@ -12,9 +11,8 @@ const {
   getClientBuildNumber,
   resolveBrowserPreset,
 } = require("../clientProperties");
-class DiscordWebSocket extends EventEmitter {
+class DiscordWebSocket {
   constructor(client, token, options = {}) {
-    super();
     this.client = client;
     this.token = token;
     this.options = options;
@@ -59,18 +57,24 @@ class DiscordWebSocket extends EventEmitter {
       this.options?.ws && typeof this.options.ws === "object"
         ? this.options.ws
         : {};
+    const webHeaders =
+      this.browserProfile.isWebBrowser !== false
+        ? {
+            Origin: "https://discord.com",
+            "Sec-Fetch-Dest": "empty",
+            "Sec-Fetch-Mode": "websocket",
+            "Sec-Fetch-Site": "cross-site",
+          }
+        : null;
     const wsOptions = {
       browser: this.browserProfile.wreqBrowser,
       os: this.browserProfile.wreqOs ?? DEFAULT_WREQ_OS,
       ...userWsOptions,
       headers: {
-        Origin: "https://discord.com",
         "User-Agent": this.browserProfile.userAgent,
         ...this.browserProfile.extraHeaders,
         "Accept-Language": `${DEFAULT_LOCALE},en;q=0.9`,
-        "Sec-Fetch-Dest": "empty",
-        "Sec-Fetch-Mode": "websocket",
-        "Sec-Fetch-Site": "cross-site",
+        ...webHeaders,
         ...userWsOptions.headers,
       },
     };
@@ -139,14 +143,6 @@ class DiscordWebSocket extends EventEmitter {
         this.reconnectTimer = null;
       }
       this.resetSession();
-
-      if (code === 4004 || code === 4003) {
-        try {
-          ws.terminate();
-        } catch {
-          /* ignore */
-        }
-      }
 
       const message =
         code === 4004 || code === 4003
@@ -420,8 +416,12 @@ class DiscordWebSocket extends EventEmitter {
 
         // Process guilds from READY payload
         if (Array.isArray(message.d.guilds)) {
-          for (const guildData of message.d.guilds) {
-            this.handleGuildCreate(guildData).catch((err) =>
+          const mergedMembers = Array.isArray(message.d.merged_members)
+            ? message.d.merged_members
+            : [];
+          for (let i = 0; i < message.d.guilds.length; i++) {
+            const guildData = message.d.guilds[i];
+            this.handleGuildCreate(guildData, mergedMembers[i]).catch((err) =>
               this.client.emit(
                 "debug",
                 `Failed to handle guild on READY: ${err && err.message ? err.message : String(err)}`,
@@ -483,6 +483,22 @@ class DiscordWebSocket extends EventEmitter {
       }
       case "GUILD_DELETE": {
         this.handleGuildDelete(message.d);
+        break;
+      }
+      case "GUILD_MEMBER_UPDATE": {
+        this.handleGuildMemberUpdate(message.d);
+        break;
+      }
+      case "GUILD_ROLE_CREATE": {
+        this.handleGuildRoleCreate(message.d);
+        break;
+      }
+      case "GUILD_ROLE_UPDATE": {
+        this.handleGuildRoleUpdate(message.d);
+        break;
+      }
+      case "GUILD_ROLE_DELETE": {
+        this.handleGuildRoleDelete(message.d);
         break;
       }
       case "CHANNEL_CREATE": {
@@ -611,7 +627,7 @@ class DiscordWebSocket extends EventEmitter {
     this.client.emit("guildDelete", guild);
   }
 
-  async handleGuildCreate(data) {
+  async handleGuildCreate(data, mergedMembers = null) {
     if (!data || !data.id || data.unavailable) return;
 
     const guild = new Guild(this.client, this.client.rest, data);
@@ -623,18 +639,103 @@ class DiscordWebSocket extends EventEmitter {
 
     // Populate the client's member information for this guild
     const clientUserId = this.client.user?.id;
-    if (clientUserId && Array.isArray(data.members)) {
-      const clientMember = data.members.find(
-        (member) => member?.user?.id === clientUserId,
+    if (clientUserId) {
+      const membersList = Array.isArray(data.members)
+        ? data.members
+        : Array.isArray(mergedMembers)
+          ? mergedMembers
+          : null;
+      const clientMember = membersList?.find(
+        (member) => (member?.user?.id ?? member?.user_id) === clientUserId,
       );
       if (clientMember) {
         const GuildMember = require("../../classes/GuildMember");
-        const member = new GuildMember(this.client, clientMember, guild);
+        const memberData = clientMember.user
+          ? clientMember
+          : {
+              ...clientMember,
+              user: this.client.user.data ?? this.client.user,
+            };
+        const member = new GuildMember(this.client, memberData, guild);
         guild._members.set(clientUserId, member);
       }
     }
 
     this.client.emit("guildCreate", guild);
+  }
+
+  /**
+   * Update a cached guild member when GUILD_MEMBER_UPDATE arrives.
+   * @private
+   * @param {object} data - GUILD_MEMBER_UPDATE payload
+   */
+  handleGuildMemberUpdate(data) {
+    if (!data || !data.guild_id || !data.user?.id) return;
+    const guild = this.client.guilds.get(data.guild_id);
+    if (!guild) return;
+
+    const GuildMember = require("../../classes/GuildMember");
+    const previous = guild._members.get(data.user.id) || null;
+    const member = new GuildMember(this.client, data, guild);
+    guild._members.set(data.user.id, member);
+    this.client.emit("guildMemberUpdate", member, previous);
+  }
+
+  /**
+   * Invalidate cached member permissions for a guild.
+   * @private
+   * @param {Guild} guild - The cached guild
+   */
+  _invalidateGuildMemberPermissions(guild) {
+    for (const member of guild._members.values()) {
+      if (member && typeof member === "object" && "_permissions" in member) {
+        member._permissions = null;
+      }
+    }
+  }
+
+  /**
+   * Add or update a role in a cached guild on GUILD_ROLE_CREATE.
+   * @private
+   * @param {object} data - GUILD_ROLE_CREATE payload
+   */
+  handleGuildRoleCreate(data) {
+    if (!data || !data.guild_id || !data.role?.id) return;
+    const guild = this.client.guilds.get(data.guild_id);
+    if (!guild) return;
+
+    const roles = Array.isArray(guild.roles) ? [...guild.roles] : [];
+    const index = roles.findIndex((r) => r.id === data.role.id);
+    if (index === -1) {
+      roles.push(data.role);
+    } else {
+      roles[index] = data.role;
+    }
+    guild.roles = roles;
+    this._invalidateGuildMemberPermissions(guild);
+  }
+
+  /**
+   * Update a role in a cached guild on GUILD_ROLE_UPDATE.
+   * @private
+   * @param {object} data - GUILD_ROLE_UPDATE payload
+   */
+  handleGuildRoleUpdate(data) {
+    this.handleGuildRoleCreate(data);
+  }
+
+  /**
+   * Remove a role from a cached guild on GUILD_ROLE_DELETE.
+   * @private
+   * @param {object} data - GUILD_ROLE_DELETE payload
+   */
+  handleGuildRoleDelete(data) {
+    if (!data || !data.guild_id || !data.role_id) return;
+    const guild = this.client.guilds.get(data.guild_id);
+    if (!guild || !Array.isArray(guild.roles)) return;
+
+    guild.roles = guild.roles.filter((r) => r.id !== data.role_id);
+    this._invalidateGuildMemberPermissions(guild);
   }
 
   reconnect(delay) {

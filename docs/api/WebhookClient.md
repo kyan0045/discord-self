@@ -108,6 +108,9 @@ await webhook.send({
 - `tts` (boolean) - Text-to-speech message
 - `allowedMentions` (object) - Mention permissions
 - `threadId` (string) - Thread ID to send message in
+- `signal` (AbortSignal) - Optional signal to abort the request (including 429 retry waits)
+
+All `WebhookClient` HTTP methods (`send`, `edit`, `delete`, `fetchMessage`) automatically retry `429` rate limit responses up to 3 times.
 
 ### `edit(messageId, content, options)`
 
@@ -134,13 +137,14 @@ await webhook.edit("123456789012345678", {
 });
 ```
 
-### `delete(messageId)`
+### `delete(messageId, options)`
 
 Deletes a webhook message.
 
 **Parameters:**
 
 - `messageId` (string) - ID of the message to delete
+- `options` (object, optional) - Additional options (`threadId`, `signal`)
 
 **Returns:** Promise<boolean> - True if successful
 
@@ -150,13 +154,14 @@ Deletes a webhook message.
 await webhook.delete("123456789012345678");
 ```
 
-### `fetchMessage(messageId)`
+### `fetchMessage(messageId, options)`
 
 Fetches a webhook message.
 
 **Parameters:**
 
 - `messageId` (string) - ID of the message to fetch
+- `options` (object, optional) - Additional options (`threadId`, `signal`)
 
 **Returns:** Promise<object> - Message object
 

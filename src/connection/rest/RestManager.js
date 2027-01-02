@@ -16,7 +16,6 @@ const {
   DEFAULT_WREQ_OS,
   buildClientProperties,
   encodeSuperProperties,
-  fetchClientBuildNumber,
   resolveBrowserPreset,
 } = require("../clientProperties");
 
@@ -116,11 +115,6 @@ class RestManager {
       this.browserProfile.name,
     );
     this.superProperties = encodeSuperProperties(this.clientProperties);
-
-    // Refresh build number in the background and update REST headers if newer
-    fetchClientBuildNumber()
-      .then((buildNumber) => this.setBuildNumber(buildNumber))
-      .catch(() => {});
   }
 
   /**
@@ -216,7 +210,10 @@ class RestManager {
           // Serialize every route that maps to the same Discord bucket. The
           // lock covers the reset wait and the request itself.
           const rateLimitKey = this.getRateLimitKey(routeKey);
-          releaseLock = await this.acquireBucketLock(rateLimitKey);
+          releaseLock = await this.acquireBucketLock(
+            rateLimitKey,
+            options.signal,
+          );
 
           if (this.destroyed) throw this.destroyReason;
 
@@ -347,21 +344,27 @@ class RestManager {
         }
 
         try {
+          const webHeaders =
+            this.browserProfile.isWebBrowser !== false
+              ? {
+                  Origin: "https://discord.com",
+                  Referer: "https://discord.com/channels/@me",
+                  "Sec-Fetch-Dest": "empty",
+                  "Sec-Fetch-Mode": "cors",
+                  "Sec-Fetch-Site": "same-origin",
+                }
+              : null;
           const headers = {
             "User-Agent": this.browserProfile.userAgent,
             ...this.browserProfile.extraHeaders,
             Accept: "*/*",
             "Accept-Language": `${DEFAULT_LOCALE},en;q=0.9`,
-            Origin: "https://discord.com",
-            Referer: "https://discord.com/channels/@me",
+            ...webHeaders,
             Authorization: this.token,
             "X-Super-Properties": this.superProperties,
             "X-Discord-Locale": DEFAULT_LOCALE,
             "X-Discord-Timezone": DEFAULT_TIMEZONE,
             "X-Debug-Options": "bugReporterEnabled",
-            "Sec-Fetch-Dest": "empty",
-            "Sec-Fetch-Mode": "cors",
-            "Sec-Fetch-Site": "same-origin",
             ...options.headers,
           };
 
@@ -571,7 +574,7 @@ class RestManager {
    * @returns {string} Route key
    */
   getRouteKey(endpoint, method) {
-    const majorParameters = new Set(["channels", "guilds"]);
+    const majorParameters = new Set(["channels", "guilds", "webhooks"]);
     const segments = endpoint.split("?", 1)[0].split("/");
     const normalized = [];
 
@@ -579,8 +582,12 @@ class RestManager {
       if (segments[index - 1] === "reactions") break;
 
       const segment = segments[index];
+      if (segments[index - 2] === "webhooks" && segment) {
+        normalized.push("{token}");
+        continue;
+      }
       const isMinorId =
-        /^\d{16,19}$/.test(segment) &&
+        /^\d{16,20}$/.test(segment) &&
         !majorParameters.has(segments[index - 1]);
       normalized.push(isMinorId ? "{id}" : segment);
     }
@@ -641,7 +648,11 @@ class RestManager {
    * @param {string} rateLimitKey - Bucket key
    * @returns {Promise<Function>} Releases the lock
    */
-  async acquireBucketLock(rateLimitKey) {
+  async acquireBucketLock(rateLimitKey, signal) {
+    if (signal?.aborted) {
+      throw toAbortError(signal.reason, this.destroyReason);
+    }
+
     const previous = this.bucketLocks.get(rateLimitKey) || Promise.resolve();
     let release;
     const current = new Promise((resolve) => {
@@ -650,14 +661,43 @@ class RestManager {
     const tail = previous.then(() => current);
 
     this.bucketLocks.set(rateLimitKey, tail);
-    await previous;
 
-    return () => {
+    const releaseLock = () => {
       release();
       if (this.bucketLocks.get(rateLimitKey) === tail) {
         this.bucketLocks.delete(rateLimitKey);
       }
     };
+
+    if (!signal) {
+      await previous;
+      return releaseLock;
+    }
+
+    try {
+      await new Promise((resolve, reject) => {
+        let settled = false;
+        const onAbort = () => {
+          if (settled) return;
+          settled = true;
+          reject(toAbortError(signal.reason, this.destroyReason));
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+        previous.then(() => {
+          if (settled) return;
+          settled = true;
+          signal.removeEventListener("abort", onAbort);
+          resolve();
+        });
+      });
+    } catch (error) {
+      // Wait for previous holder before releasing our slot so we never overlap
+      // with the active request, then pass the baton to the next waiter.
+      previous.then(releaseLock, releaseLock);
+      throw error;
+    }
+
+    return releaseLock;
   }
 
   /**

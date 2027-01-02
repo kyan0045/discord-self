@@ -265,6 +265,60 @@ const guild = await client.resolveGuild("123456789012345678");
 console.log(`Guild name: ${guild.name}`);
 ```
 
+### `sendMessage(channelId, content, options)`
+
+Sends a message to a channel by ID.
+
+**Parameters:**
+
+- `channelId` (string) - The channel ID
+- `content` (string|object) - Message content or payload object
+- `options` (object, optional) - Additional message options
+
+**Returns:** `Promise<Message|null>` - The sent message object
+
+### `createDM(userId)`
+
+Creates and caches a DM channel with a user.
+
+**Parameters:**
+
+- `userId` (string) - The recipient user ID
+
+**Returns:** `Promise<Channel>` - The DM channel instance
+
+### `disconnect()`
+
+Closes the gateway connection and cancels pending reconnects.
+
+### `getToken()`
+
+Returns the token passed to `login()`, or `null` if not logged in.
+
+**Returns:** `string|null`
+
+### `getRateLimitStatus(endpoint, method)`
+
+Returns rate limit state for an endpoint from `client.rest`.
+
+**Parameters:**
+
+- `endpoint` (string) - API path
+- `method` (string, optional) - HTTP method, defaults to `"GET"`
+
+**Returns:** `object`
+
+### `isRateLimited(endpoint, method)`
+
+Checks whether an endpoint is currently rate limited.
+
+**Parameters:**
+
+- `endpoint` (string) - API path
+- `method` (string, optional) - HTTP method, defaults to `"GET"`
+
+**Returns:** `boolean`
+
 ### `destroy(reason)`
 
 Disconnects from Discord, aborts in-flight REST requests, rejects queued
@@ -372,6 +426,15 @@ that case. All of a guild's channels and active threads are cached before
 - `guild` - Guild object (for `guildUpdate`: updated guild, previous guild)
 - `channel` - For channel/thread events, the affected Channel object
 
+### `guildMemberUpdate`
+
+Emitted when a cached guild receives a `GUILD_MEMBER_UPDATE` event.
+
+**Event Data:**
+
+- `member` - Updated `GuildMember` instance
+- `previous` - Previous cached `GuildMember` instance, or `null`
+
 ### `channelCreate` / `channelUpdate` / `channelDelete`
 
 Emitted for guild channels and DM channels. The `channels` cache is updated
@@ -470,6 +533,10 @@ The WebSocket connection instance.
 ### `rest`
 
 The REST API manager instance.
+
+### `guilds`
+
+Map of cached guilds (guildId -> Guild).
 
 ### `channels`
 

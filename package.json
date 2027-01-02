@@ -15,15 +15,25 @@
     "nodejs"
   ],
   "main": "src/index.js",
+  "types": "./src/index.d.ts",
   "files": [
     "src",
     "README.md",
     "LICENSE"
   ],
   "exports": {
-    ".": "./src/index.js",
-    "./classes/Client": "./src/classes/Client.js",
-    "./classes/WebhookClient": "./src/connection/webhook/WebhookClient.js"
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./classes/Client": {
+      "types": "./src/classes/Client.d.ts",
+      "default": "./src/classes/Client.js"
+    },
+    "./classes/WebhookClient": {
+      "types": "./src/connection/webhook/WebhookClient.d.ts",
+      "default": "./src/connection/webhook/WebhookClient.js"
+    }
   },
   "engines": {
     "node": ">=20.0.0"

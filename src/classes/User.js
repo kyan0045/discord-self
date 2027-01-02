@@ -48,11 +48,12 @@ class User {
   /**
    * Send a DM to this user
    * @param {string|object} payload - Message content or payload object
+   * @param {object} [options] - Additional message options
    * @returns {Promise<Message>} The sent message
    */
-  async send(payload) {
+  async send(payload, options) {
     const dmChannel = await this.getDMChannel();
-    return await dmChannel.send(payload);
+    return await dmChannel.send(payload, options);
   }
 }
 

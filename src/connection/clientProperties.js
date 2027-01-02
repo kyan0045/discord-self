@@ -120,6 +120,7 @@ const BROWSER_PRESETS = {
     osVersion: "14",
     wreqOs: "android",
     wreqBrowser: "okhttp_4.12",
+    isWebBrowser: false,
     userAgent: "Discord-Android/260013;RNA",
     extraHeaders: {},
     extraProperties: {
@@ -192,6 +193,8 @@ function getClientBuildNumber() {
 async function fetchClientBuildNumber({
   force = false,
   timeoutMs = 5000,
+  browser = "chrome",
+  signal: callerSignal = null,
 } = {}) {
   if (!force && cachedBuildNumber !== null) {
     return cachedBuildNumber;
@@ -200,14 +203,32 @@ async function fetchClientBuildNumber({
     return pendingBuildNumberFetch;
   }
 
+  const profile = resolveBrowserPreset(browser);
+  const fetchBrowser = profile.wreqBrowser;
+  const fetchOs = profile.wreqOs ?? DEFAULT_WREQ_OS;
+  const fetchUa = profile.userAgent;
+
   const run = (async () => {
-    const signal = AbortSignal.timeout(timeoutMs);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(
+      () => controller.abort(new DOMException("TimeoutError", "TimeoutError")),
+      timeoutMs,
+    );
+    const onCallerAbort = () => controller.abort(callerSignal.reason);
+    if (callerSignal) {
+      if (callerSignal.aborted) {
+        onCallerAbort();
+      } else {
+        callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+      }
+    }
+    const signal = controller.signal;
     try {
       const loginResponse = await wreqFetch("https://discord.com/login", {
-        browser: DEFAULT_WREQ_BROWSER,
-        os: DEFAULT_WREQ_OS,
+        browser: fetchBrowser,
+        os: fetchOs,
         headers: {
-          "User-Agent": DEFAULT_USER_AGENT,
+          "User-Agent": fetchUa,
           Accept: "text/html,application/xhtml+xml",
         },
         signal,
@@ -224,9 +245,9 @@ async function fetchClientBuildNumber({
         const assetResponse = await wreqFetch(
           `https://discord.com${scriptPath}`,
           {
-            browser: DEFAULT_WREQ_BROWSER,
-            os: DEFAULT_WREQ_OS,
-            headers: { "User-Agent": DEFAULT_USER_AGENT },
+            browser: fetchBrowser,
+            os: fetchOs,
+            headers: { "User-Agent": fetchUa },
             signal,
           },
         );
@@ -241,6 +262,11 @@ async function fetchClientBuildNumber({
       }
     } catch {
       // Fall back to cached or default build number
+    } finally {
+      clearTimeout(timeoutId);
+      if (callerSignal) {
+        callerSignal.removeEventListener("abort", onCallerAbort);
+      }
     }
     return getClientBuildNumber();
   })();

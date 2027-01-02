@@ -15,6 +15,42 @@
  *
  * await channel.send({ content: "Choose", components: [row] });
  */
+function normalizeOptionEmoji(emoji) {
+  if (typeof emoji !== "string") return emoji;
+  const trimmed = emoji.trim();
+  const customBracket = trimmed.match(/^<(a)?:([^:>]+):(\d+)>$/);
+  if (customBracket) {
+    return {
+      name: customBracket[2],
+      id: customBracket[3],
+      ...(customBracket[1] ? { animated: true } : null),
+    };
+  }
+  const customPlain = trimmed.match(/^([^:]+):(\d+)$/);
+  if (customPlain) {
+    return { name: customPlain[1], id: customPlain[2] };
+  }
+  return { name: trimmed };
+}
+
+const DEFAULT_VALUE_TYPES = {
+  5: "user",
+  6: "role",
+  8: "channel",
+};
+
+function normalizeDefaultValues(menuType, values) {
+  const defaultType = DEFAULT_VALUE_TYPES[menuType];
+  return values.map((value) => {
+    if (typeof value === "string" || typeof value === "number") {
+      return defaultType
+        ? { id: String(value), type: defaultType }
+        : { id: String(value) };
+    }
+    return value;
+  });
+}
+
 class SelectMenu {
   /**
    * Create a select menu
@@ -50,14 +86,25 @@ class SelectMenu {
    * @returns {number} Numeric component type
    */
   static resolveType(type) {
+    const validTypes = Object.values(SelectMenu.TYPES);
     if (typeof type === "string") {
-      const resolved = SelectMenu.TYPES[type.toUpperCase()];
+      const trimmed = type.trim();
+      if (!trimmed) {
+        throw new RangeError(`Unsupported select menu type "${type}".`);
+      }
+      const resolved = SelectMenu.TYPES[trimmed.toUpperCase()];
       if (resolved) return resolved;
 
-      const numeric = Number(type);
-      if (Number.isInteger(numeric)) return numeric;
+      const numeric = Number(trimmed);
+      if (Number.isInteger(numeric) && validTypes.includes(numeric)) {
+        return numeric;
+      }
+      throw new RangeError(`Unsupported select menu type "${type}".`);
     }
-    return type;
+    if (typeof type === "number" && validTypes.includes(type)) {
+      return type;
+    }
+    throw new RangeError(`Unsupported select menu type "${type}".`);
   }
 
   /**
@@ -192,7 +239,12 @@ class SelectMenu {
     if (this.minValues !== null) data.min_values = this.minValues;
     if (this.maxValues !== null) data.max_values = this.maxValues;
     if (this.type === SelectMenu.TYPES.STRING) {
-      data.options = this.options.map((option) => ({ ...option }));
+      data.options = this.options.map((option) => ({
+        ...option,
+        ...(option.emoji !== undefined
+          ? { emoji: normalizeOptionEmoji(option.emoji) }
+          : null),
+      }));
     }
     if (
       this.type === SelectMenu.TYPES.CHANNEL &&
@@ -204,7 +256,10 @@ class SelectMenu {
       this.type !== SelectMenu.TYPES.STRING &&
       Array.isArray(this.defaultValues)
     ) {
-      data.default_values = this.defaultValues;
+      data.default_values = normalizeDefaultValues(
+        this.type,
+        this.defaultValues,
+      );
     }
 
     return data;

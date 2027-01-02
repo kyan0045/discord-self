@@ -10,6 +10,62 @@ specified by Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.4.5] - 02-01-2027
+
+### Added
+
+- **TypeScript Declarations**: Added built-in `.d.ts` definitions (`src/index.d.ts`, `src/classes/Client.d.ts`, `src/connection/webhook/WebhookClient.d.ts`) and wired `types` / `exports` in `package.json`
+- **Gateway Role & Member Sync**: Handled `GUILD_MEMBER_UPDATE`, `GUILD_ROLE_CREATE`, `GUILD_ROLE_UPDATE`, `GUILD_ROLE_DELETE`, and `READY.merged_members` to keep cached guild roles, members, and permissions up to date
+- **WebhookClient Retries & AbortSignal**: Added 429 retry handling and `options.signal` support to `WebhookClient` methods
+
+### Changed
+
+- **CI Audit**: Scoped `npm audit` to `--omit=dev` in `.github/workflows/ci.yml`
+
+### Fixed
+
+- **Client Lifecycle Races**: Prevented `Client.connect()` from opening orphaned WebSockets when `disconnect()` or a superseding `login()` runs during `fetchClientBuildNumber()`; preserved cached members in `fetchGuild()` and routed member fetch warnings to `debug`; guarded `ClientUser` presence helpers against missing/null `presence`
+- **Message & Channel Payloads**: Normalized `allowedMentions` in 1-argument object payloads across `Channel.send()`, `Client.sendMessage()`, `Message.reply()`, and `Message.edit()`; forwarded `options` in `User.send()`; inherited parent channel overwrites for threads in `Channel.permissionsFor()`; preferred exact `value` matches over `label` matches in `Message.selectMenu()`
+- **Permissions & Builders**: Guarded `GuildMember.permissions` against `undefined === undefined` owner matches; validated `SelectMenu.resolveType()` inputs and normalized string emojis and `default_values` in `SelectMenu.toJSON()`
+- **REST & Transport**: Removed eager background `fetchClientBuildNumber()` from `RestManager` constructor; added `enforce_nonce: true` default in `sendMessage()`; omitted web-only `Origin`/`Referer`/`Sec-Fetch-*` headers for `discord_android`; handled 20-digit snowflakes and webhook token redaction in `getRouteKey()`; made `acquireBucketLock()` abortable via `options.signal`; removed unused `EventEmitter` inheritance on `DiscordWebSocket`
+- **WebhookClient**: Fixed 1-argument `username`/`avatarURL` precedence, `resolveColor()` edge cases, object `image`/`thumbnail` in `createEmbed()`, and standalone image-only embed detection in `send()`
+
+## [0.4.4] - 29-12-2026
+
+### Fixed
+
+- **Cloudflare 40333 Bypass**: Used standalone `wreq-js` `fetch()` with `Referer: https://discord.com/channels/@me` on REST requests
+
+## [0.4.3] - 28-12-2026
+
+### Added
+
+- **Additional Browser Presets**: Added `discord_android` (`okhttp_4.12`), `opera` (`opera_131`), and `safari` (`safari_26.4`) browser identity presets and aliases
+
+## [0.4.2] - 28-12-2026
+
+### Added
+
+- **Browser Presets & Locale Detection**: Added `chrome`, `brave`, `edge`, `firefox`, and `discord_desktop` browser presets, automatic system locale/timezone detection, and REST session support
+
+## [0.4.1] - 28-12-2026
+
+### Fixed
+
+- **Default Profile Sync**: Defaulted to the `chrome` profile and synchronized REST and gateway `clientProperties`
+
+## [0.4.0] - 28-12-2026
+
+### Changed
+
+- **Node.js Requirement**: Required Node.js `>= 20` for `wreq-js` and dropped Node 18 from CI
+
+## [0.3.0] - 28-12-2026
+
+### Changed
+
+- **Transport Migration**: Replaced Node `fetch` and `ws` with `wreq-js` for browser-impersonating TLS/HTTP2/WebSocket transport and automatic Discord client build number fetching
+
 ## [0.2.4] - 21-11-2026
 
 ### Added
@@ -386,7 +442,18 @@ specified by Keep a Changelog.
 - Basic guild information and channel access
 - Guild member and role management foundation
 
-[Unreleased]: https://github.com/kyan0045/discord-self-lite/compare/7c7a54cb1cdfce4457ae7fe558d37f85db3151bf...HEAD
+[Unreleased]: https://github.com/kyan0045/discord-self-lite/compare/v0.4.5...HEAD
+[0.4.5]: https://www.npmjs.com/package/discord-self-lite/v/0.4.5
+[0.4.4]: https://www.npmjs.com/package/discord-self-lite/v/0.4.4
+[0.4.3]: https://www.npmjs.com/package/discord-self-lite/v/0.4.3
+[0.4.2]: https://www.npmjs.com/package/discord-self-lite/v/0.4.2
+[0.4.1]: https://www.npmjs.com/package/discord-self-lite/v/0.4.1
+[0.4.0]: https://www.npmjs.com/package/discord-self-lite/v/0.4.0
+[0.3.0]: https://www.npmjs.com/package/discord-self-lite/v/0.3.0
+[0.2.4]: https://www.npmjs.com/package/discord-self-lite/v/0.2.4
+[0.2.3]: https://www.npmjs.com/package/discord-self-lite/v/0.2.3
+[0.2.2]: https://www.npmjs.com/package/discord-self-lite/v/0.2.2
+[0.2.1]: https://www.npmjs.com/package/discord-self-lite/v/0.2.1
 [0.2.0]: https://www.npmjs.com/package/discord-self-lite/v/0.2.0
 [0.1.19]: https://www.npmjs.com/package/discord-self-lite/v/0.1.19
 [0.1.18]: https://www.npmjs.com/package/discord-self-lite/v/0.1.18

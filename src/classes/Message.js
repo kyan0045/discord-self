@@ -1,4 +1,5 @@
 const User = require("./User");
+const { normalizeMessagePayload } = require("./utils");
 
 function camelCaseKeys(obj) {
   if (Array.isArray(obj)) {
@@ -143,13 +144,16 @@ class Message {
   }
 
   async edit(payload) {
+    const normalized = normalizeMessagePayload(payload);
     const updatedData = await this.client.rest.editMessage(
       this.channelId,
       this.id,
-      payload,
+      normalized,
     );
 
-    this._patch(updatedData);
+    if (updatedData && typeof updatedData === "object") {
+      this._patch(updatedData);
+    }
 
     return this;
   }
@@ -179,31 +183,9 @@ class Message {
    */
   async reply(content, options) {
     const channel = await this.client.resolveChannel(this.channelId);
-    let replyPayload;
-    if (options && typeof options === "object") {
-      const base =
-        typeof content === "string"
-          ? { content }
-          : content && typeof content === "object"
-            ? { ...content }
-            : {};
-      replyPayload = {
-        ...base,
-        ...options,
-        message_reference: { message_id: this.id },
-      };
-      if (replyPayload.allowedMentions !== undefined) {
-        if (replyPayload.allowed_mentions === undefined) {
-          replyPayload.allowed_mentions = replyPayload.allowedMentions;
-        }
-        delete replyPayload.allowedMentions;
-      }
-    } else {
-      replyPayload =
-        typeof content === "string"
-          ? { content, message_reference: { message_id: this.id } }
-          : { ...content, message_reference: { message_id: this.id } };
-    }
+    const replyPayload = normalizeMessagePayload(content, options, {
+      message_reference: { message_id: this.id },
+    });
     return await channel.send(replyPayload);
   }
 
@@ -401,9 +383,9 @@ class Message {
 
     const options = Array.isArray(menu.options) ? menu.options : [];
     return values.map((value) => {
-      const option = options.find(
-        (candidate) => candidate.value === value || candidate.label === value,
-      );
+      const option =
+        options.find((candidate) => candidate.value === value) ||
+        options.find((candidate) => candidate.label === value);
       if (!option) {
         throw new Error(
           `Value "${value}" is not an option on select menu "${menu.customId}"`,
@@ -445,14 +427,20 @@ class Message {
     try {
       channel = await this.client.resolveChannel(channelId);
     } catch (error) {
-      console.error(error);
+      this.client.emit(
+        "debug",
+        `Failed to resolve channel ${channelId} for message reference: ${error?.message ?? String(error)}`,
+      );
       return null;
     }
 
     try {
       return await channel.fetchMessage(messageId);
     } catch (error) {
-      console.error(error);
+      this.client.emit(
+        "debug",
+        `Failed to fetch referenced message ${messageId}: ${error?.message ?? String(error)}`,
+      );
       return null;
     }
   }

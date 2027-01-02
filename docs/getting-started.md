@@ -10,7 +10,7 @@ npm install discord-self-lite
 
 ## 🔧 Requirements
 
-- **Node.js 18+** (uses built-in `fetch` API)
+- **Node.js 20+** (required by `wreq-js`)
 - **Discord user token** (for selfbot functionality)
 
 ## 🚀 Basic Setup

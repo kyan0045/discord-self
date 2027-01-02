@@ -52,15 +52,16 @@ await channel.send({
 });
 ```
 
-### `sendMessage(payload)`
+### `sendMessage(content, options)`
 
-Alias for `send(payload)`.
+Alias for `send(content, options)`.
 
 **Parameters:**
 
-- `payload` (string|object) - The message content or payload object
+- `content` (string|object) - The message content or payload object
+- `options` (object, optional) - Additional message options
 
-**Returns:** Promise<Message> - The sent message object
+**Returns:** Promise<Message|null> - The sent message object
 
 ### `fetchMessage(messageId)`
 
@@ -159,26 +160,13 @@ Fetches the guild this channel belongs to.
 
 ### `permissionsFor(member)`
 
-Calculates the permissions a guild member has in this channel.
+Calculates the permissions a guild member has in this channel. For threads without their own overwrites, parent channel overwrites are inherited.
 
 **Parameters:**
 
 - `member` (GuildMember) - The guild member to check
 
 **Returns:** Permissions - The resolved channel permissions
-
-### `awaitMessage(options)`
-
-Waits for the next message in this channel that matches the filter.
-
-**Parameters:**
-
-- `options` (object, optional) - Await options
-  - `filter` (Function) - Message filter
-  - `time` (number) - Timeout in milliseconds
-  - `errors` (boolean) - Whether to reject on timeout
-
-**Returns:** Promise<Message> - The matching message
 
 ### `isText()`
 

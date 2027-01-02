@@ -32,6 +32,8 @@ client.on("messageCreate", async (message) => {
     await message.reply("Pong!");
   }
 });
+
+client.on("error", console.error);
 ```
 
 ### Browser Identity
@@ -62,7 +64,8 @@ Supported presets: `"chrome"`, `"brave"`, `"edge"`, `"firefox"`, `"opera"` (alia
 - ✅ **Webhook support** - Send messages to Discord webhooks
 - ✅ **Extensible REST transport** - Subclass `RestManager` through `restClass`
 - ✅ **Clean shutdown** - Abort in-flight REST work with `client.destroy()`
-- ✅ **Browser identity presets** - Match `chrome`, `brave`, `edge`, `firefox`, or `discord_desktop` TLS and header profiles via `wreq-js`
+- ✅ **Browser identity presets** - Match `chrome`, `brave`, `edge`, `firefox`, `opera`, `safari`, `discord_desktop`, or `discord_android` TLS and header profiles via `wreq-js`
+- ✅ **TypeScript support** - Built-in `.d.ts` declarations for all exported classes and events
 
 ## API Reference
 

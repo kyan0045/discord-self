@@ -9,13 +9,15 @@ directly. It is exported so an application can subclass it and pass the class to
 ```javascript
 const { RestManager } = require("discord-self-lite");
 
-const rest = new RestManager(token, 9);
+const rest = new RestManager(token, 9, { browser: "chrome" });
 ```
 
 **Parameters:**
 
 - `token` (string) - Discord token
 - `apiVersion` (number, optional) - Discord API version, defaults to `9`
+- `options` (object, optional) - Transport options
+  - `browser` (string, optional) - Browser identity preset, defaults to `"chrome"`
 
 ## Methods
 
@@ -85,8 +87,8 @@ const {
 } = require("discord-self-lite");
 
 class QueuedRestManager extends RestManager {
-  constructor(token, apiVersion) {
-    super(token, apiVersion);
+  constructor(token, apiVersion, options) {
+    super(token, apiVersion, options);
     this.queue = [];
   }
 

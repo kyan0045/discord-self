@@ -7,16 +7,61 @@ const DiscordAPIError = require("../../classes/DiscordAPIError");
  */
 function resolveColor(color) {
   if (color === null || color === undefined) return null;
-  if (typeof color === "number") return color;
+  if (typeof color === "number") {
+    return Number.isFinite(color) ? color : null;
+  }
   if (typeof color === "string") {
-    // Handle hex colors
-    if (color.startsWith("#")) {
-      return parseInt(color.slice(1), 16);
+    const trimmed = color.trim();
+    if (!trimmed) return null;
+    if (trimmed.startsWith("#")) {
+      const parsed = parseInt(trimmed.slice(1), 16);
+      return Number.isNaN(parsed) ? null : parsed;
     }
-    // Handle other string formats if needed
-    return parseInt(color, 16);
+    if (/^0x[0-9a-f]+$/i.test(trimmed)) {
+      return parseInt(trimmed.slice(2), 16);
+    }
+    if (/^\d{7,}$/.test(trimmed)) {
+      const decimal = Number(trimmed);
+      return Number.isSafeInteger(decimal) && decimal <= 0xffffff
+        ? decimal
+        : null;
+    }
+    if (/^[0-9a-f]{1,6}$/i.test(trimmed)) {
+      return parseInt(trimmed, 16);
+    }
+    return null;
   }
   return null;
+}
+
+function sleepWithSignal(ms, signal) {
+  if (signal?.aborted) {
+    return Promise.reject(
+      signal.reason instanceof Error
+        ? signal.reason
+        : new Error(String(signal.reason || "Aborted")),
+    );
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(
+        signal.reason instanceof Error
+          ? signal.reason
+          : new Error(String(signal.reason || "Aborted")),
+      );
+    };
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 class WebhookClient {
@@ -54,10 +99,10 @@ class WebhookClient {
       }
 
       this.options = {
-        username: data.username || secondArg.username || null,
-        avatarURL: data.avatarURL || secondArg.avatarURL || null,
         ...data,
         ...secondArg,
+        username: secondArg.username ?? data.username ?? null,
+        avatarURL: secondArg.avatarURL ?? data.avatarURL ?? null,
       };
 
       // Clean up internal keys from options
@@ -205,6 +250,65 @@ class WebhookClient {
   }
 
   /**
+   * Execute a webhook fetch with 429 retry handling and AbortSignal support.
+   * @private
+   */
+  async _fetchWithRetry(url, init, errorPrefix, errorPath) {
+    const maxRetries = 3;
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      const response = await fetch(url, init);
+      if (response.status === 429) {
+        const error = await response.json().catch(() => ({}));
+        if (attempt === maxRetries - 1) {
+          throw new DiscordAPIError(
+            `${errorPrefix}: ${error.message || "Rate limited"}`,
+            429,
+            errorPath,
+            error,
+          );
+        }
+        const rawBodyRetry = error?.retry_after;
+        const bodyRetryAfter =
+          rawBodyRetry !== null &&
+          rawBodyRetry !== undefined &&
+          rawBodyRetry !== ""
+            ? Number(rawBodyRetry)
+            : NaN;
+        const resetAfter = parseFloat(
+          response.headers.get("x-ratelimit-reset-after"),
+        );
+        const headerRetryAfter = parseFloat(
+          response.headers.get("retry-after"),
+        );
+        const retryAfterSeconds = Number.isFinite(bodyRetryAfter)
+          ? bodyRetryAfter
+          : Number.isFinite(resetAfter)
+            ? resetAfter
+            : headerRetryAfter;
+        const delayMs = Number.isFinite(retryAfterSeconds)
+          ? Math.max(0, retryAfterSeconds * 1000)
+          : 2000;
+        await sleepWithSignal(delayMs, init?.signal);
+        continue;
+      }
+
+      if (!response.ok && response.status !== 204) {
+        const error = await response
+          .json()
+          .catch(() => ({ message: "Unknown error" }));
+        throw new DiscordAPIError(
+          `${errorPrefix}: ${error.message}`,
+          response.status,
+          errorPath,
+          error,
+        );
+      }
+
+      return response;
+    }
+  }
+
+  /**
    * Send a message to the webhook
    * @param {string|object|Array} content - Message content, a payload object, or an array of embeds
    * @param {object} [options={}] - Additional options for this specific message
@@ -223,7 +327,22 @@ class WebhookClient {
       // send([embed1, embed2])
       payload = this._buildPayload(undefined, { ...opts, embeds: content });
     } else if (content && typeof content === "object") {
-      if (content.title || content.description || content.fields) {
+      const hasMessageKeys =
+        content.content !== undefined ||
+        content.embeds !== undefined ||
+        content.files !== undefined ||
+        content.attachments !== undefined ||
+        content.components !== undefined;
+      const hasEmbedKeys =
+        content.title !== undefined ||
+        content.description !== undefined ||
+        content.fields !== undefined ||
+        content.image !== undefined ||
+        content.thumbnail !== undefined ||
+        content.author !== undefined ||
+        content.footer !== undefined ||
+        content.color !== undefined;
+      if (!hasMessageKeys && hasEmbedKeys) {
         // send(embed)
         payload = this._buildPayload(undefined, { ...opts, embeds: [content] });
       } else {
@@ -245,23 +364,17 @@ class WebhookClient {
     const { body: requestBody, headers } = this._prepareRequestBody(payload);
     const url = this._buildURL("", { wait: "true", thread_id: threadId });
 
-    const response = await fetch(url, {
-      method: "POST",
-      headers,
-      body: requestBody,
-    });
-
-    if (!response.ok) {
-      const error = await response
-        .json()
-        .catch(() => ({ message: "Unknown error" }));
-      throw new DiscordAPIError(
-        `Webhook send failed: ${error.message}`,
-        response.status,
-        this._getErrorPath(),
-        error,
-      );
-    }
+    const response = await this._fetchWithRetry(
+      url,
+      {
+        method: "POST",
+        headers,
+        body: requestBody,
+        ...(opts.signal ? { signal: opts.signal } : null),
+      },
+      "Webhook send failed",
+      this._getErrorPath(),
+    );
 
     return await response.json().catch(() => null);
   }
@@ -291,23 +404,17 @@ class WebhookClient {
       thread_id: threadId,
     });
 
-    const response = await fetch(url, {
-      method: "PATCH",
-      headers,
-      body: requestBody,
-    });
-
-    if (!response.ok) {
-      const error = await response
-        .json()
-        .catch(() => ({ message: "Unknown error" }));
-      throw new DiscordAPIError(
-        `Webhook edit failed: ${error.message}`,
-        response.status,
-        this._getErrorPath(`/messages/${messageId}`),
-        error,
-      );
-    }
+    const response = await this._fetchWithRetry(
+      url,
+      {
+        method: "PATCH",
+        headers,
+        body: requestBody,
+        ...(opts.signal ? { signal: opts.signal } : null),
+      },
+      "Webhook edit failed",
+      this._getErrorPath(`/messages/${messageId}`),
+    );
 
     return await response.json().catch(() => null);
   }
@@ -325,21 +432,15 @@ class WebhookClient {
       thread_id: opts.threadId ?? opts.thread_id,
     });
 
-    const response = await fetch(url, {
-      method: "DELETE",
-    });
-
-    if (!response.ok && response.status !== 204) {
-      const error = await response
-        .json()
-        .catch(() => ({ message: "Unknown error" }));
-      throw new DiscordAPIError(
-        `Webhook delete failed: ${error.message}`,
-        response.status,
-        this._getErrorPath(`/messages/${messageId}`),
-        error,
-      );
-    }
+    await this._fetchWithRetry(
+      url,
+      {
+        method: "DELETE",
+        ...(opts.signal ? { signal: opts.signal } : null),
+      },
+      "Webhook delete failed",
+      this._getErrorPath(`/messages/${messageId}`),
+    );
 
     return true;
   }
@@ -357,19 +458,12 @@ class WebhookClient {
       thread_id: opts.threadId ?? opts.thread_id,
     });
 
-    const response = await fetch(url);
-
-    if (!response.ok) {
-      const error = await response
-        .json()
-        .catch(() => ({ message: "Unknown error" }));
-      throw new DiscordAPIError(
-        `Webhook fetch failed: ${error.message}`,
-        response.status,
-        this._getErrorPath(`/messages/${messageId}`),
-        error,
-      );
-    }
+    const response = await this._fetchWithRetry(
+      url,
+      opts.signal ? { signal: opts.signal } : {},
+      "Webhook fetch failed",
+      this._getErrorPath(`/messages/${messageId}`),
+    );
 
     return await response.json();
   }
@@ -395,23 +489,20 @@ class WebhookClient {
     }
 
     if (includeProfile) {
-      // Apply webhook-specific options
-      if (this.options.username) {
-        payload.username = this.options.username;
-      }
-      if (this.options.avatarURL) {
-        payload.avatar_url = this.options.avatarURL;
-      }
-      if (payload.avatarURL && !payload.avatar_url) {
-        payload.avatar_url = payload.avatarURL;
+      const username =
+        opts.username ?? payload.username ?? this.options.username;
+      if (username) {
+        payload.username = username;
       }
 
-      // Apply message-specific options
-      if (opts.username) {
-        payload.username = opts.username;
-      }
-      if (opts.avatarURL) {
-        payload.avatar_url = opts.avatarURL;
+      const avatarUrl =
+        opts.avatarURL ??
+        opts.avatar_url ??
+        payload.avatar_url ??
+        payload.avatarURL ??
+        this.options.avatarURL;
+      if (avatarUrl) {
+        payload.avatar_url = avatarUrl;
       }
     } else {
       delete payload.username;
@@ -478,8 +569,16 @@ class WebhookClient {
             icon_url: data.footer.iconURL || data.footer.icon_url,
           }
         : null,
-      image: data.image ? { url: data.image } : null,
-      thumbnail: data.thumbnail ? { url: data.thumbnail } : null,
+      image: data.image
+        ? typeof data.image === "string"
+          ? { url: data.image }
+          : data.image
+        : null,
+      thumbnail: data.thumbnail
+        ? typeof data.thumbnail === "string"
+          ? { url: data.thumbnail }
+          : data.thumbnail
+        : null,
       author: data.author
         ? {
             name: data.author.name,

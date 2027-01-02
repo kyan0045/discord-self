@@ -57,8 +57,13 @@ discord-self-lite exports the following classes:
 - **`WebhookClient`** - Webhook messaging client
 - **`Permissions`** - Discord permission utilities
 - **`BitField`** - Base bitfield class
+- **`MessageAttachment`** - Attachment helper for file uploads
 - **`ActionRow`** - Action row builder for message components
 - **`SelectMenu`** - Select menu builder for message components
+- **`RestManager`** - Extensible REST transport manager
+- **`DiscordAPIError`** - Error thrown for non-2xx Discord API responses
+- **`RouteQueueFullError`** - Error thrown when a route queue is full
+- **`RestManagerDestroyedError`** - Error thrown when pending REST work is rejected by `destroy()`
 
 Additional classes are available through the main classes but can also be accessed:
 

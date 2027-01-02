@@ -62,13 +62,14 @@ Gets the existing DM channel or creates one if needed.
 const dm = await user.getDMChannel();
 ```
 
-### `send(payload)`
+### `send(payload, options)`
 
 Sends a direct message to the user.
 
 **Parameters:**
 
 - `payload` (string|object) - Message content or payload object
+- `options` (object, optional) - Additional message options
 
 **Returns:** Promise<Message> - The sent message
 

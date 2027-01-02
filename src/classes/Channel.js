@@ -3,18 +3,7 @@
  */
 const Permissions = require("./Permissions");
 const Message = require("./Message");
-
-/**
- * Safe BigInt conversion
- * @param {*} value - Value to convert to BigInt
- * @returns {bigint} BigInt representation
- */
-function toBigInt(value) {
-  if (typeof value === "bigint") return value;
-  if (typeof value === "string") return BigInt(value);
-  if (typeof value === "number") return BigInt(value);
-  return 0n;
-}
+const { toBigInt, normalizeMessagePayload } = require("./utils");
 
 class Channel {
   /**
@@ -42,9 +31,9 @@ class Channel {
         this[camelKey] = value;
       }
 
-      this.id = this.id || data.id;
-      this.name = this.name || data.name;
-      this.type = this.type || data.type;
+      this.id = this.id ?? data.id;
+      this.name = this.name ?? data.name;
+      this.type = this.type ?? data.type;
     }
   }
 
@@ -55,22 +44,7 @@ class Channel {
    * @returns {Promise<Message|null>} The sent message object
    */
   async send(content, options) {
-    let payload = content;
-    if (options && typeof options === "object") {
-      const base =
-        typeof content === "string"
-          ? { content }
-          : content && typeof content === "object"
-            ? { ...content }
-            : {};
-      payload = { ...base, ...options };
-      if (payload.allowedMentions !== undefined) {
-        if (payload.allowed_mentions === undefined) {
-          payload.allowed_mentions = payload.allowedMentions;
-        }
-        delete payload.allowedMentions;
-      }
-    }
+    const payload = normalizeMessagePayload(content, options);
     const data = await this.rest.sendMessage(this.id, payload);
     if (!data) return null;
     return new Message(this.client, data);
@@ -107,7 +81,6 @@ class Channel {
    */
   async fetchMessage(messageId) {
     const data = await this.rest.fetchMessage(this.id, messageId);
-    const Message = require("./Message");
     return new Message(this.client, data);
   }
 
@@ -254,10 +227,13 @@ class Channel {
       return new Permissions(Permissions.ALL);
     }
 
-    // Apply channel permission overwrites
-    if (this.permissionOverwrites) {
-      const overwrites = this.permissionOverwrites;
-
+    // Apply channel permission overwrites (threads inherit parent channel overwrites)
+    const overwrites =
+      this.permissionOverwrites ??
+      (this.isThread() && this.parentId
+        ? this.client.getChannel(this.parentId)?.permissionOverwrites
+        : null);
+    if (overwrites) {
       // 1. @everyone overwrite
       const everyoneOverwrite = overwrites.find(
         (ow) => ow.type === 0 && ow.id === this.guildId,
